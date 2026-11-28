@@ -6,7 +6,7 @@ import { Estado, mensagem, Titulo, UFS, useDados } from '../componentes/Dados';
 import type { Usina } from '../tipos';
 
 const fields = [
-  ['name', 'Nome', 'text'],
+  ['name', 'Nome Usina', 'text'],
   ['capacityKwp', 'Potência instalada (kWp)', 'number'],
   ['nominalPowerKw', 'Potência nominal (kW)', 'number'],
   ['moduleTiltDegrees', 'Inclinação (graus)', 'number'],
@@ -109,7 +109,6 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   return (
     <div className="catalogo-usinas">
       <Titulo titulo={nova ? 'Cadastro de usina' : (result.data?.name ?? 'Detalhes da usina')}>
-        <Link to="/usinas">Voltar às usinas</Link>
         {!nova && (
           <>
             <Link to={`/inversores?usina=${id}`}>Inversores</Link>
@@ -130,10 +129,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
           {result.data?.integration?.provider === 'DEMO' && (
             <p className="aviso-simulacao">Fonte DEMO: leituras simuladas.</p>
           )}
-          <p className="sutil">
-            Nome, cidade, UF e potência instalada editados manualmente têm precedência sobre a plataforma. Os
-            demais campos são locais. Campos vazios alterados serão limpos.
-          </p>
+          <br />
           <form className="catalogo-form" onSubmit={salvar}>
             <fieldset className="campos-grade" disabled={!staff || busy}>
               {fields.map(([key, label, type]) => (
