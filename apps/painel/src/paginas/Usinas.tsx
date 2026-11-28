@@ -21,9 +21,8 @@ const monitoramento: Record<Usina['monitoring'], string> = {
   STALE: 'Leitura antiga',
 };
 interface Editor {
-  plant?: Usina;
+  plant: Usina;
   values: Record<Campo, string>;
-  clientId: string;
   useRemote: Campo[];
 }
 
@@ -47,7 +46,6 @@ export function Usinas() {
     [loading, setLoading] = useState(true);
   const generation = useRef(0);
   const [integracoes, setIntegracoes] = useState<Integracao[]>([]);
-  const [clientes, setClientes] = useState<{ id: string; name: string }[]>([]);
   const [integrationId, setIntegrationId] = useState('');
   const [descobertas, setDescobertas] = useState<Descoberta[]>([]);
   const [destinos, setDestinos] = useState<Record<string, string>>({});
@@ -61,19 +59,17 @@ export function Usinas() {
     const current = ++generation.current;
     setLoading(true);
     try {
-      const [plants, integrations, clients] = await Promise.all([
+      const [plants, integrations] = await Promise.all([
         api<Pagina<Usina>>(
           `/plants?pagina=${pagina}&porPagina=20&busca=${encodeURIComponent(busca)}${status ? `&status=${status}` : ''}`,
         ),
         staff ? api<Integracao[]>('/integrations') : Promise.resolve([]),
-        staff ? listarTudo<{ id: string; name: string }>('/clients') : Promise.resolve([]),
       ]);
       if (current !== generation.current) return;
       setUsinas(plants.itens);
       setTotal(plants.total);
       setErro('');
       setIntegracoes(integrations);
-      setClientes(clients);
     } catch (error) {
       if (current === generation.current) throw error;
     } finally {
@@ -122,16 +118,15 @@ export function Usinas() {
       setBusy(false);
     }
   }
-  function abrir(plant?: Usina) {
+  function editar(plant: Usina) {
     setEditor({
       plant,
       values: {
-        name: plant?.name ?? '',
-        city: plant?.city ?? '',
-        state: plant?.state ?? '',
-        capacityKwp: plant?.capacityKwp?.toString() ?? '',
+        name: plant.name,
+        city: plant.city ?? '',
+        state: plant.state ?? '',
+        capacityKwp: plant.capacityKwp?.toString() ?? '',
       },
-      clientId: '',
       useRemote: [],
     });
   }
@@ -141,8 +136,7 @@ export function Usinas() {
     const values: Record<string, unknown> = {};
     for (const key of campos) {
       if (editor.useRemote.includes(key)) continue;
-      if (!editor.plant && !editor.values[key] && key !== 'name') continue;
-      if (editor.plant && editor.values[key] === (editor.plant[key]?.toString() ?? '')) continue;
+      if (editor.values[key] === (editor.plant[key]?.toString() ?? '')) continue;
       values[key] =
         key === 'capacityKwp'
           ? editor.values[key] === ''
@@ -151,17 +145,15 @@ export function Usinas() {
           : editor.values[key].trim() || null;
     }
     const plant = editor.plant;
-    if (plant && !Object.keys(values).length && !editor.useRemote.length) {
+    if (!Object.keys(values).length && !editor.useRemote.length) {
       setAviso('Nenhuma alteração para salvar.');
       return;
     }
     void executar(
       () =>
-        api(plant ? `/plants/${plant.id}` : '/plants', {
-          metodo: plant ? 'PATCH' : 'POST',
-          corpo: plant
-            ? { ...values, revision: plant.revision, useRemote: editor.useRemote }
-            : { ...values, clientId: editor.clientId || null },
+        api(`/plants/${plant.id}`, {
+          metodo: 'PATCH',
+          corpo: { ...values, revision: plant.revision, useRemote: editor.useRemote },
         }),
       'Cadastro salvo.',
     );
@@ -175,10 +167,8 @@ export function Usinas() {
           <p className="sutil">Cadastro único, com dados manuais preservados.</p>
         </div>
         {staff && (
-          <Link to="/usinas/cadastro">
-            <button className="botao" disabled={busy} onClick={() => abrir()}>
-              Cadastrar usina
-            </button>
+          <Link className="botao" to="/usinas/cadastro">
+            Cadastrar usina
           </Link>
         )}
       </header>
@@ -197,7 +187,7 @@ export function Usinas() {
       {aviso && <p role="status">{aviso}</p>}
       {editor && (
         <section className="cartao">
-          <h2>{editor.plant ? 'Editar usina' : 'Cadastrar usina'}</h2>
+          <h2>Editar usina</h2>
           <form className="catalogo-form" onSubmit={salvar}>
             {campos.map((key) => (
               <div key={key}>
@@ -222,13 +212,11 @@ export function Usinas() {
                     }
                   />
                 </label>
-                {editor.plant && (
-                  <small>
-                    Origem atual:{' '}
-                    {editor.plant.metadataSources[key] === 'MANUAL' ? 'manual' : 'plataforma/não informado'}
-                  </small>
-                )}
-                {editor.plant?.integrationId && (
+                <small>
+                  Origem atual:{' '}
+                  {editor.plant.metadataSources[key] === 'MANUAL' ? 'manual' : 'plataforma/não informado'}
+                </small>
+                {editor.plant.integrationId && (
                   <label className="catalogo-check">
                     <input
                       type="checkbox"
@@ -248,22 +236,6 @@ export function Usinas() {
                 )}
               </div>
             ))}
-            {!editor.plant && (
-              <label>
-                Cliente (opcional)
-                <select
-                  value={editor.clientId}
-                  onChange={(e) => setEditor({ ...editor, clientId: e.target.value })}
-                >
-                  <option value="">Sem cliente vinculado</option>
-                  {clientes.map((client) => (
-                    <option key={client.id} value={client.id}>
-                      {client.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             <div className="catalogo-actions">
               <button className="botao" disabled={busy}>
                 Salvar
@@ -326,7 +298,7 @@ export function Usinas() {
                 </small>
               </div>
               {staff && (
-                <button disabled={busy} onClick={() => abrir(plant)}>
+                <button disabled={busy} onClick={() => editar(plant)}>
                   Editar
                 </button>
               )}

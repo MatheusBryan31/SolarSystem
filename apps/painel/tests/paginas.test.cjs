@@ -294,7 +294,7 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
     name: 'Operador Renomeado',
   });
   await page.goto(origin + 'usinas/cadastro');
-  await page.getByLabel('Nome', { exact: true }).fill('Usina Cadastrada');
+  await page.getByLabel('Nome Usina', { exact: true }).fill('Usina Cadastrada');
   await page.getByLabel('Potência nominal (kW)', { exact: true }).fill('8');
   await page.getByLabel('UF', { exact: false }).selectOption('AC');
   await page.getByLabel('Observações técnicas').fill('Inspeção concluída');

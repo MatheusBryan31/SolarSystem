@@ -72,6 +72,12 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
       };
       plants.push(data);
       status = 201;
+    } else if (pathname === '/api/plants/plant' && method === 'GET') {
+      data = plants[0];
+    } else if (pathname === '/api/plants/plant' && method === 'PATCH') {
+      assert.deepEqual(route.request().postDataJSON(), { city: 'Recife', revision: 1, useRemote: [] });
+      Object.assign(plants[0], { city: 'Recife', revision: 2 });
+      data = plants[0];
     } else if (pathname === '/api/plants/plant/external-link') {
       const body = route.request().postDataJSON();
       assert.equal(body.externalId, '001');
@@ -91,10 +97,17 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   });
   const port = server.httpServer.address().port;
   await page.goto(`http://127.0.0.1:${port}/usinas`);
-  await page.getByRole('button', { name: 'Cadastrar usina' }).click();
-  await page.getByLabel('Nome', { exact: true }).fill('Minha usina');
-  await page.getByLabel('Capacidade (kWp)', { exact: true }).fill('25');
-  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  const cadastrar = page.getByRole('link', { name: 'Cadastrar usina', exact: true });
+  await cadastrar.waitFor();
+  assert.equal(await cadastrar.getByRole('button').count(), 0);
+  await cadastrar.click();
+  await page.waitForURL('**/usinas/cadastro');
+  await page.getByLabel('Nome Usina', { exact: true }).fill('Minha usina');
+  await page.getByLabel('Potência instalada (kWp)', { exact: true }).fill('25');
+  await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
+  await page.waitForURL('**/usinas/plant');
+  await page.getByRole('heading', { name: 'Minha usina', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Usinas', exact: true }).click();
   await page.getByRole('heading', { name: 'Cadastros (1)' }).waitFor();
   await page.getByLabel('Integração', { exact: true }).selectOption('integration');
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
@@ -112,5 +125,13 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
       `overflow em ${width}`,
     );
   }
+  await page.getByLabel('Cidade', { exact: true }).fill('Recife');
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await page.getByText('Cadastro salvo.', { exact: true }).waitFor();
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Minha usina' })
+    .getByText(/Recife/)
+    .waitFor();
   assert.deepEqual(errors, []);
 });
