@@ -132,10 +132,6 @@ export function Inicio() {
 
   return (
     <div className="visao-geral">
-      <p className="aviso-simulacao">
-        O catálogo atual da API suporta apenas DEMO. As leituras dessas integrações são simuladas. Campos sem
-        leitura não representam geração zero.
-      </p>
       <section className="faixa">
         <div>
           <span className="selo">
