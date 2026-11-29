@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import type { Alerta, Pagina, Perfil } from '../tipos';
@@ -19,6 +19,15 @@ export function Layout() {
   const [saindo, setSaindo] = useState(false);
   const [erroAoSair, setErroAoSair] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
+  const local = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setMenuAberto(false);
+    const titulo = main.current?.querySelector('h1')?.textContent ?? 'Painel';
+    document.title = `${titulo} | SolarSystem`;
+    main.current?.focus({ preventScroll: true });
+  }, [local.pathname]);
 
   async function encerrarSessao() {
     setSaindo(true);
@@ -47,9 +56,13 @@ export function Layout() {
 
   return (
     <div className="app">
+      <a className="pular-conteudo" href="#conteudo-principal">
+        Pular para o conteúdo
+      </a>
       <aside className="menu">
         <Logo />
         <button
+          ref={toggle}
           className="menu-toggle"
           aria-expanded={menuAberto}
           aria-controls="navegacao-principal"
@@ -62,11 +75,17 @@ export function Layout() {
           aria-label="Principal"
           className={menuAberto ? 'menu-aberto' : 'menu-fechado'}
           onClick={() => setMenuAberto(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setMenuAberto(false);
+              toggle.current?.focus();
+            }
+          }}
         >
           <NavLink to="/" end>
             <Icone nome="painel" /> Visão geral
           </NavLink>
-          <NavLink to="/usinas">
+          <NavLink to="/usinas" end>
             <Icone nome="usina" /> Usinas
           </NavLink>
           {usuario.role !== 'CLIENT' && (
@@ -128,7 +147,7 @@ export function Layout() {
             </button>
           </div>
         </header>
-        <main className="pagina">
+        <main className="pagina" id="conteudo-principal" tabIndex={-1} ref={main}>
           {erroAoSair && <p role="alert">Não foi possível encerrar a sessão. Tente sair novamente.</p>}
           <Outlet />
         </main>

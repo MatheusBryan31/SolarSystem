@@ -126,10 +126,19 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
   await page.waitForURL('**/usinas/plant');
   await page.getByRole('heading', { name: 'Minha usina', exact: true }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Usina cadastrada.' }).waitFor();
   assert.equal(await page.getByLabel('Início da operação', { exact: true }).inputValue(), '2020-01-01');
+  const desfazer = page.getByRole('button', { name: 'Desfazer alterações' });
+  assert.equal(await desfazer.isDisabled(), true);
+  await page.getByLabel('Nome Usina', { exact: true }).fill('Rascunho');
+  await desfazer.click();
+  assert.equal(await page.getByLabel('Nome Usina', { exact: true }).inputValue(), 'Minha usina');
   await page.getByRole('link', { name: 'Cadastro', exact: true }).click();
   await page.getByRole('heading', { name: 'Cadastro de usina', exact: true }).waitFor();
   assert.equal(await page.getByLabel('Nome Usina', { exact: true }).inputValue(), '');
+  for (const name of ['Identificação e operação', 'Endereço', 'Coordenadas', 'Observações']) {
+    assert.equal(await page.getByRole('group', { name, exact: true }).count(), 1);
+  }
   await page.getByRole('link', { name: 'Usinas', exact: true }).click();
   await page.getByRole('heading', { name: 'Cadastros (1)' }).waitFor();
   await page
@@ -151,6 +160,8 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   assert.equal(plants[0].name, 'Minha usina');
   assert.equal(plants[0].capacityKwp, 25);
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await page.getByRole('heading', { name: 'Editar dados principais de Minha usina' }).waitFor();
+  assert.equal(await page.locator(':focus').textContent(), 'Editar dados principais de Minha usina');
   for (const width of [1366, 683, 390, 320]) {
     await page.setViewportSize({ width, height: 768 });
     assert(
@@ -166,5 +177,17 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
     .filter({ hasText: 'Minha usina' })
     .getByText(/Recife/)
     .waitFor();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.click();
+  assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+  await page.getByRole('link', { name: 'Cadastro', exact: true }).focus();
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+  assert.equal(await menu.evaluate((el) => document.activeElement === el), true);
+  await menu.click();
+  await page.getByRole('link', { name: 'Cadastro', exact: true }).click();
+  await page.waitForURL('**/usinas/cadastro');
+  assert.equal(await page.locator('#navegacao-principal a[aria-current="page"]').count(), 1);
+  assert.equal(await page.locator('main').evaluate((el) => document.activeElement === el), true);
   assert.deepEqual(errors, []);
 });

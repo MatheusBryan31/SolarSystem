@@ -1,7 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { api } from '../api';
-import { Estado, dataHora, Titulo, useDados, useCatalogoUsinas } from '../componentes/Dados';
+import {
+  Estado,
+  Feedback,
+  Paginacao,
+  dataHora,
+  Titulo,
+  useDados,
+  useCatalogoUsinas,
+} from '../componentes/Dados';
 import type { Pagina, Usina } from '../tipos';
 interface Reading {
   id: string;
@@ -33,6 +41,7 @@ export function Relatorios() {
     [pagina, setPagina] = useState(1),
     [formError, setFormError] = useState('');
   const [exportando, setExportando] = useState(false);
+  const [aviso, setAviso] = useState('');
   const choices = useCatalogoUsinas(),
     selected = useDados<Usina>(plant ? `/plants/${plant}` : null);
   const sources = useDados<{ id: string; provider: string; state: string; linkedAt: string }[]>(
@@ -44,6 +53,7 @@ export function Relatorios() {
   function consultar(e: FormEvent) {
     e.preventDefault();
     setFormError('');
+    setAviso('');
     if (new Date(start + 'Z') >= new Date(end + 'Z')) {
       setFormError('O fim deve ser posterior ao início.');
       return;
@@ -79,6 +89,7 @@ export function Relatorios() {
       link.href = url;
       link.download = `solarsystem-${period}.${formato}`;
       link.click();
+      setAviso('Download do relatório iniciado.');
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Não foi possível exportar');
@@ -133,6 +144,7 @@ export function Relatorios() {
     a.href = url;
     a.download = 'solarsystem-medicoes.csv';
     a.click();
+    setAviso('Download da página em CSV iniciado.');
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
@@ -207,36 +219,41 @@ export function Relatorios() {
               ))}
             </select>
           </label>
-          <label>
-            Fonte do relatório
-            <select
-              value={source || selected.data?.activeLink?.id || sources.data?.[0]?.id || ''}
-              disabled={sources.loading}
-              onChange={(e) => {
-                setSource(e.target.value);
-                setPath(null);
-              }}
-            >
-              {!sources.data?.length && <option value="">Sem fontes disponíveis</option>}
-              {sources.data?.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.provider} · {item.state === 'ACTIVE' ? 'Atual' : 'Histórica'} ·{' '}
-                  {dataHora(item.linkedAt)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Fuso da agregação
-            <input
-              required
-              value={zone}
-              onChange={(e) => {
-                setZone(e.target.value);
-                setPath(null);
-              }}
-            />
-          </label>
+          {period !== 'history' && (
+            <>
+              <label>
+                Fonte do relatório
+                <select
+                  value={source || selected.data?.activeLink?.id || sources.data?.[0]?.id || ''}
+                  disabled={period === 'history' || sources.loading || !plant}
+                  onChange={(e) => {
+                    setSource(e.target.value);
+                    setPath(null);
+                  }}
+                >
+                  {!sources.data?.length && <option value="">Sem fontes disponíveis</option>}
+                  {sources.data?.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.provider} · {item.state === 'ACTIVE' ? 'Atual' : 'Histórica'} ·{' '}
+                      {dataHora(item.linkedAt)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Fuso da agregação
+                <input
+                  required={period !== 'history'}
+                  disabled={period === 'history'}
+                  value={zone}
+                  onChange={(e) => {
+                    setZone(e.target.value);
+                    setPath(null);
+                  }}
+                />
+              </label>
+            </>
+          )}
           <label className="catalogo-check">
             <input
               type="checkbox"
@@ -249,24 +266,26 @@ export function Relatorios() {
             Incluir dados simulados (DEMO)
           </label>
           <button className="botao" disabled={!plant || selected.loading || result.loading}>
-            Consultar relatório
+            {result.loading ? 'Consultando…' : 'Consultar relatório'}
           </button>
         </form>
-        <p className="sutil">
-          Não somamos potência ou acumuladores. Energia de período desconhecida aparece como —. Agregações
-          representam períodos observados, sem garantia de cobertura completa. Máximo de 366 dias nas leituras
-          e 3.660 dias nos relatórios agrupados. Instantes das leituras são exibidos no fuso do navegador; os
-          filtros de início e fim são UTC.
-        </p>
+        <details className="ajuda-consulta">
+          <summary>Como interpretar as medições</summary>
+          <p className="sutil">
+            Não somamos potência ou acumuladores. Energia de período desconhecida aparece como —. Agregações
+            representam períodos observados, sem garantia de cobertura completa. Máximo de 366 dias nas
+            leituras e 3.660 dias nos relatórios agrupados. Instantes das leituras são exibidos no fuso do
+            navegador; os filtros de início e fim são UTC.
+          </p>
+        </details>
       </section>
       <Estado {...choices} />
       <Estado {...selected} />
       <Estado {...sources} />
       <Estado {...result} />
-      {formError && (
-        <p role="alert" className="erro">
-          {formError}
-        </p>
+      <Feedback erro={formError} aviso={aviso} />
+      {!plant && (
+        <p className="estado-vazio">Selecione uma usina e o intervalo para consultar as medições.</p>
       )}
       {result.data && (
         <section className="cartao">
@@ -327,15 +346,16 @@ export function Relatorios() {
               </p>
             </figure>
           )}
-          <div className="tabela-rolagem">
+          <div className="tabela-rolagem" role="region" aria-label="Medições do relatório" tabIndex={0}>
             <table>
+              <caption>{rows.length} registros nesta página</caption>
               <thead>
                 <tr>
-                  <th>Instante/período</th>
-                  <th>Potência (kW)</th>
-                  <th>Acumulador (kWh)</th>
-                  <th>Energia de período (kWh)</th>
-                  <th>Qualidade</th>
+                  <th scope="col">Instante/período</th>
+                  <th scope="col">Potência (kW)</th>
+                  <th scope="col">Acumulador (kWh)</th>
+                  <th scope="col">Energia de período (kWh)</th>
+                  <th scope="col">Qualidade</th>
                 </tr>
               </thead>
               <tbody>
@@ -371,16 +391,8 @@ export function Relatorios() {
           </div>
           {!rows.length && <p>Sem medições no intervalo e filtros informados.</p>}
           {'itens' in result.data && (
-            <div className="paginacao">
-              <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>
-                Anterior
-              </button>
-              <span>
-                Página {pagina} · {result.data.total} leituras
-              </span>
-              <button disabled={pagina * 100 >= result.data.total} onClick={() => setPagina(pagina + 1)}>
-                Próxima
-              </button>
+            <div>
+              <Paginacao pagina={pagina} total={result.data.total} tamanho={100} mudar={setPagina} />
             </div>
           )}
         </section>

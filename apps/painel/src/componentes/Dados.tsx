@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, listarTudo } from '../api';
 import type { Pagina, Usina } from '../tipos';
 
@@ -58,7 +58,11 @@ export function useDados<T>(path: string | null) {
 export function Estado({ loading, erro, reload }: { loading: boolean; erro: string; reload: () => void }) {
   return (
     <>
-      {loading && <p role="status">Carregando dados…</p>}
+      {loading && (
+        <p className="estado-carregando" role="status">
+          Carregando dados…
+        </p>
+      )}
       {erro && (
         <div className="erro" role="alert">
           {erro}{' '}
@@ -70,20 +74,84 @@ export function Estado({ loading, erro, reload }: { loading: boolean; erro: stri
     </>
   );
 }
+export function Feedback({ erro, aviso }: { erro?: string; aviso?: string }) {
+  return (
+    <>
+      {erro && (
+        <p className="erro" role="alert">
+          {erro}
+        </p>
+      )}
+      {aviso && (
+        <p className="feedback-sucesso" role="status">
+          {aviso}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function PainelEdicao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const origem = document.activeElement;
+    heading.current?.focus();
+    return () => {
+      if (origem instanceof HTMLElement && origem.isConnected) origem.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <section className="cartao painel-edicao" aria-labelledby={id}>
+      <h2 id={id} tabIndex={-1} ref={heading}>
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+const ROTULOS: Record<string, string> = {
+  ONLINE: 'Online',
+  OFFLINE: 'Offline',
+  UNKNOWN: 'Sem dados',
+  FAULT: 'Falha',
+  WARNING: 'Atenção',
+  MAINTENANCE: 'Em manutenção',
+  MANUAL: 'Manual',
+  IMPORTED: 'Importada',
+  ADMIN: 'Administrador',
+  OPERATOR: 'Operador',
+  CLIENT: 'Cliente',
+  OPEN: 'Aberto',
+  ACKNOWLEDGED: 'Reconhecido',
+  RESOLVED: 'Resolvido',
+  CRITICAL: 'Crítico',
+  INFO: 'Informativo',
+  ACTIVE: 'Ativo',
+  DETACHED: 'Desvinculado',
+  UNLINKED: 'Sem vínculo',
+  PAUSED: 'Pausado',
+  WAITING: 'Aguardando leitura',
+  STALE: 'Leitura antiga',
+};
+export const rotulo = (valor: string) => ROTULOS[valor] ?? valor;
 export function Paginacao({
   pagina,
   total,
   tamanho = 20,
   mudar,
+  nome = 'Paginação',
 }: {
   pagina: number;
   total: number;
   tamanho?: number;
   mudar: (n: number) => void;
+  nome?: string;
 }) {
   const pages = Math.max(1, Math.ceil(total / tamanho));
   return (
-    <nav className="paginacao" aria-label="Paginação">
+    <nav className="paginacao" aria-label={nome}>
       <button type="button" disabled={pagina <= 1} onClick={() => mudar(pagina - 1)}>
         Anterior
       </button>
@@ -97,6 +165,9 @@ export function Paginacao({
   );
 }
 export function Titulo({ titulo, children }: { titulo: string; children?: ReactNode }) {
+  useEffect(() => {
+    document.title = `${titulo} | SolarSystem`;
+  }, [titulo]);
   return (
     <header className="catalogo-heading">
       <h1>{titulo}</h1>

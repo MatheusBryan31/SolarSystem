@@ -1,8 +1,10 @@
+import { Feedback, Estado, mensagem, rotulo, Titulo, UFS, useDados } from '../componentes/Dados';
+
 import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
-import { Estado, mensagem, Titulo, UFS, useDados } from '../componentes/Dados';
+
 import type { Usina } from '../tipos';
 
 const fields = [
@@ -22,6 +24,7 @@ const fields = [
 export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const local = useLocation();
   const { usuario } = useAuth();
   const result = useDados<Usina>(nova ? null : `/plants/${id}`);
   const [values, setValues] = useState<Record<string, string>>({}),
@@ -29,9 +32,12 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     [cliente, setCliente] = useState(''),
     [clientes, setClientes] = useState<{ id: string; name: string }[]>([]),
     [erro, setErro] = useState(''),
-    [aviso, setAviso] = useState(''),
+    [aviso, setAviso] = useState(
+      local.state?.usinaCriada ? 'Usina cadastrada. Você pode revisar os dados abaixo.' : '',
+    ),
     [busy, setBusy] = useState(false);
   const staff = usuario?.role !== 'CLIENT';
+  const alterado = Object.keys(values).some((key) => values[key] !== original[key]);
   const limites: Record<string, InputHTMLAttributes<HTMLInputElement>> = {
     name: { minLength: 2, maxLength: 160 },
     city: { maxLength: 120 },
@@ -107,13 +113,30 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         corpo: body,
       });
       setAviso('Usina salva.');
-      if (nova) navigate(`/usinas/${saved.id}`);
+      if (nova) navigate(`/usinas/${saved.id}`, { replace: true, state: { usinaCriada: true } });
       else result.reload();
     } catch (error) {
       setErro(mensagem(error));
     } finally {
       setBusy(false);
     }
+  }
+  function campo([key, label, type]: (typeof fields)[number]) {
+    return (
+      <label key={key}>
+        {label}
+        <input
+          type={type}
+          step={type === 'number' ? 'any' : undefined}
+          {...(nova || values[key] !== original[key] ? limites[key] : {})}
+          required={key === 'name'}
+          placeholder={key === 'postalCode' ? '00000-000' : undefined}
+          inputMode={key === 'postalCode' ? 'numeric' : undefined}
+          value={values[key] ?? ''}
+          onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+        />
+      </label>
+    );
   }
   async function vincularCliente() {
     if (busy || !staff || cliente === (result.data?.clientId ?? '')) return;
@@ -133,6 +156,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   return (
     <div className="catalogo-usinas">
       <Titulo titulo={nova ? 'Cadastro de usina' : (result.data?.name ?? 'Detalhes da usina')}>
+        <Link to="/usinas">Voltar às usinas</Link>
         {!nova && (
           <>
             <Link to={`/inversores?usina=${id}`}>Inversores</Link>
@@ -141,47 +165,31 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         )}
       </Titulo>
       <Estado {...result} />
-      {erro && (
-        <p role="alert" className="erro">
-          {erro}
-        </p>
-      )}
-      {aviso && <p role="status">{aviso}</p>}
+      <Feedback erro={erro} />
+      <Feedback aviso={aviso} />
       {(nova || result.data) && (
         <section className="cartao">
           <h2>Informações cadastrais e técnicas</h2>
           {result.data?.integration?.provider === 'DEMO' && (
             <p className="aviso-simulacao">Fonte DEMO: leituras simuladas.</p>
           )}
-          <br />
-          <form className="catalogo-form" onSubmit={salvar}>
-            <fieldset className="campos-grade" disabled={!staff || busy}>
-              {fields.map(([key, label, type]) => (
-                <label key={key}>
-                  {label}
-                  <input
-                    type={type}
-                    step={type === 'number' ? 'any' : undefined}
-                    {...(nova || values[key] !== original[key] ? limites[key] : {})}
-                    required={key === 'name'}
-                    value={values[key] ?? ''}
-                    onChange={(e) => setValues({ ...values, [key]: e.target.value })}
-                  />
-                </label>
-              ))}
-              <label>
-                UF
-                <select
-                  value={values.state ?? ''}
-                  onChange={(e) => setValues({ ...values, state: e.target.value })}
-                >
-                  <option value="">Não informado</option>
-                  {values.state && !UFS.includes(values.state) && <option>{values.state}</option>}
-                  {UFS.map((uf) => (
-                    <option key={uf}>{uf}</option>
-                  ))}
-                </select>
-              </label>
+          {staff && (
+            <p className="sutil ajuda-form">O nome da usina é obrigatório. Os demais campos são opcionais.</p>
+          )}
+          <form className="form-usina" onSubmit={salvar} aria-busy={busy}>
+            <fieldset className="form-secao" disabled={!staff || busy}>
+              <legend>Identificação e operação</legend>
+              {fields
+                .filter(([key]) =>
+                  [
+                    'name',
+                    'capacityKwp',
+                    'nominalPowerKw',
+                    'moduleTiltDegrees',
+                    'operationStartDate',
+                  ].includes(key),
+                )
+                .map(campo)}
               <label>
                 Tipo de instalação
                 <select
@@ -203,6 +211,35 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                   ))}
                 </select>
               </label>
+            </fieldset>
+            <fieldset className="form-secao" disabled={!staff || busy}>
+              <legend>Endereço</legend>
+              {fields
+                .filter(([key]) =>
+                  ['postalCode', 'street', 'addressNumber', 'addressComplement', 'city'].includes(key),
+                )
+                .map(campo)}
+              <label>
+                UF
+                <select
+                  value={values.state ?? ''}
+                  onChange={(e) => setValues({ ...values, state: e.target.value })}
+                >
+                  <option value="">Não informado</option>
+                  {values.state && !UFS.includes(values.state) && <option>{values.state}</option>}
+                  {UFS.map((uf) => (
+                    <option key={uf}>{uf}</option>
+                  ))}
+                </select>
+              </label>
+            </fieldset>
+            <fieldset className="form-secao" disabled={!staff || busy}>
+              <legend>Coordenadas</legend>
+              <p className="sutil form-linha">Informe latitude e longitude juntas, em graus decimais.</p>
+              {fields.filter(([key]) => ['latitude', 'longitude'].includes(key)).map(campo)}
+            </fieldset>
+            <fieldset className="form-secao" disabled={!staff || busy}>
+              <legend>Observações</legend>
               <label>
                 Observações técnicas
                 <textarea
@@ -226,9 +263,32 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
               </label>
             )}
             {staff && (
-              <button className="botao" disabled={busy}>
-                {busy ? 'Salvando…' : 'Salvar usina'}
-              </button>
+              <div className="acoes-form">
+                <button className="botao" disabled={busy || (!nova && !alterado)}>
+                  {busy ? 'Salvando…' : 'Salvar usina'}
+                </button>
+                {nova ? (
+                  <Link className="botao-secundario" to="/usinas">
+                    Cancelar
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy || !alterado}
+                    onClick={() => {
+                      setValues({ ...original });
+                      setErro('');
+                    }}
+                  >
+                    Desfazer alterações
+                  </button>
+                )}
+                {!nova && (
+                  <span className="sutil">
+                    {alterado ? 'Alterações ainda não salvas.' : 'Dados atualizados.'}
+                  </span>
+                )}
+              </div>
             )}
           </form>
         </section>
@@ -259,7 +319,8 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
             </div>
           )}
           <p className="sutil">
-            Origem: {result.data.origin} · Monitoramento: {result.data.monitoring} · Última leitura:{' '}
+            Origem: {rotulo(result.data.origin)} · Monitoramento: {rotulo(result.data.monitoring)} · Última
+            leitura:{' '}
             {result.data.lastDataAt ? new Date(result.data.lastDataAt).toLocaleString('pt-BR') : 'Sem dados'}
           </p>
         </section>

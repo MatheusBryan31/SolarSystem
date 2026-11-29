@@ -1,6 +1,8 @@
+import { PainelEdicao, Feedback, Estado, Paginacao, rotulo, useDados } from '../componentes/Dados';
+
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Estado, Paginacao, useDados } from '../componentes/Dados';
+
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
 import type { Descoberta, Integracao, Pagina, Usina } from '../tipos';
@@ -49,6 +51,7 @@ export function Usinas() {
   const integracoes = dadosIntegracoes.data ?? [];
   const [integrationId, setIntegrationId] = useState('');
   const [descobertas, setDescobertas] = useState<Descoberta[]>([]);
+  const [carregandoDescobertas, setCarregandoDescobertas] = useState(false);
   const [destinos, setDestinos] = useState<Record<string, string>>({});
   const [editor, setEditor] = useState<Editor | null>(null);
   const [historico, setHistorico] = useState<{ plant: Usina; itens: VinculoHistorico[] } | null>(null);
@@ -82,6 +85,7 @@ export function Usinas() {
   useEffect(() => {
     let active = true;
     setDescobertas([]);
+    setCarregandoDescobertas(!!integrationId);
     if (integrationId)
       void listarTudo<Descoberta>(`/integrations/${integrationId}/discoveries`)
         .then((items) => {
@@ -89,6 +93,9 @@ export function Usinas() {
         })
         .catch((e: unknown) => {
           if (active) setErro(e instanceof Error ? e.message : 'Falha ao carregar descobertas');
+        })
+        .finally(() => {
+          if (active) setCarregandoDescobertas(false);
         });
     return () => {
       active = false;
@@ -182,13 +189,17 @@ export function Usinas() {
           </button>
         </p>
       )}
-      {aviso && <p role="status">{aviso}</p>}
+      <Feedback aviso={aviso} />
       {editor && (
-        <section className="cartao">
-          <h2>Editar usina</h2>
+        <PainelEdicao titulo={`Editar dados principais de ${editor.plant.name}`}>
+          <p className="ajuda-form">
+            <Link to={`/usinas/${editor.plant.id}`}>
+              Editar cadastro completo, endereço e informações técnicas
+            </Link>
+          </p>
           <form className="catalogo-form" onSubmit={salvar}>
             {campos.map((key) => (
-              <div key={key}>
+              <div key={key} role="group" aria-label={`Campo ${rotulos[key]}`}>
                 <label>
                   {rotulos[key]}
                   <input
@@ -197,7 +208,7 @@ export function Usinas() {
                     type={key === 'capacityKwp' ? 'number' : 'text'}
                     min={key === 'capacityKwp' ? 0 : undefined}
                     step={key === 'capacityKwp' ? 'any' : undefined}
-                    maxLength={key === 'state' ? 2 : 160}
+                    maxLength={key === 'state' ? 2 : key === 'city' ? 120 : 160}
                     value={editor.values[key]}
                     onChange={(e) =>
                       setEditor({
@@ -236,14 +247,14 @@ export function Usinas() {
             ))}
             <div className="catalogo-actions">
               <button className="botao" disabled={busy}>
-                Salvar
+                {busy ? 'Salvando…' : 'Salvar'}
               </button>
               <button type="button" disabled={busy} onClick={() => setEditor(null)}>
                 Cancelar
               </button>
             </div>
           </form>
-        </section>
+        </PainelEdicao>
       )}
       <section className="cartao">
         <h2>Cadastros ({total})</h2>
@@ -269,13 +280,31 @@ export function Usinas() {
             >
               <option value="">Todos</option>
               {['ONLINE', 'WARNING', 'FAULT', 'OFFLINE', 'UNKNOWN'].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>
+                  {rotulo(s)}
+                </option>
               ))}
             </select>
           </label>
+          {(busca || status) && (
+            <button
+              type="button"
+              onClick={() => {
+                setBusca('');
+                setStatus('');
+                setPagina(1);
+              }}
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
         {loading && <p role="status">Carregando usinas…</p>}
-        {!usinas.length && <p>Nenhuma usina cadastrada.</p>}
+        {!loading && !erro && !usinas.length && (
+          <p className="estado-vazio">
+            {busca || status ? 'Nenhuma usina encontrada com estes filtros.' : 'Nenhuma usina cadastrada.'}
+          </p>
+        )}
         <ul className="catalogo-lista">
           {usinas.map((plant) => (
             <li key={plant.id}>
@@ -296,7 +325,14 @@ export function Usinas() {
                 </small>
               </div>
               {staff && (
-                <button disabled={busy} onClick={() => editar(plant)}>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setErro('');
+                    setAviso('');
+                    editar(plant);
+                  }}
+                >
                   Editar
                 </button>
               )}
@@ -536,7 +572,8 @@ export function Usinas() {
               </li>
             ))}
           </ul>
-          {integrationId && !descobertas.length && (
+          {carregandoDescobertas && <p role="status">Carregando descobertas…</p>}
+          {integrationId && !carregandoDescobertas && !erro && !descobertas.length && (
             <p>
               Sem descobertas pendentes. Identidades desvinculadas continuam reservadas e não são importadas
               novamente.

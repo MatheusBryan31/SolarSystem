@@ -1082,3 +1082,204 @@ h2 {
 .grafico-relatorio svg {
   min-width: 640px;
 }
+
+/* Navegação e formulários internos, com a identidade Premium Blue. */
+.pular-conteudo {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 20;
+  padding: 12px 18px;
+  border-radius: 8px;
+  background: white;
+  color: var(--azul-noite);
+  transform: translateY(-160%);
+}
+.pular-conteudo:focus {
+  transform: translateY(0);
+}
+.app :focus-visible {
+  outline: 3px solid var(--azul);
+  outline-offset: 3px;
+}
+.app .menu :focus-visible {
+  outline-color: #9dcaff;
+}
+.pagina:focus {
+  outline: none;
+}
+.app .cartao-topo {
+  flex-wrap: wrap;
+}
+.app a {
+  text-underline-offset: 3px;
+}
+.catalogo-usinas a.botao,
+.visao-geral a.botao {
+  color: #fff;
+  text-decoration: none;
+}
+.catalogo-usinas input,
+.catalogo-usinas select {
+  font: inherit;
+}
+.catalogo-usinas input:disabled,
+.catalogo-usinas select:disabled,
+.catalogo-usinas textarea:disabled {
+  background: var(--fundo);
+  color: var(--texto-sutil);
+  opacity: 1;
+}
+.catalogo-usinas .catalogo-check {
+  min-height: 44px;
+}
+.catalogo-usinas input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--azul-escuro);
+}
+.catalogo-usinas .botao-secundario {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  text-decoration: none;
+  background: var(--superficie);
+}
+.form-usina {
+  display: grid;
+  gap: 24px;
+}
+.form-secao {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--borda);
+}
+.form-secao legend {
+  padding: 0 12px 0 0;
+  font-weight: 700;
+}
+.form-linha,
+.acoes-form,
+.catalogo-form .catalogo-actions,
+.catalogo-form p {
+  grid-column: 1 / -1;
+}
+.catalogo-form > .campos-grade > .catalogo-check:first-child {
+  grid-column: 1 / -1;
+}
+.catalogo-form fieldset:not(.campos-grade) {
+  min-width: 0;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+}
+.ajuda-consulta {
+  margin-top: 20px;
+  color: var(--texto-sutil);
+}
+.ajuda-consulta summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+.acoes-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--borda);
+}
+.ajuda-form {
+  margin: 12px 0 24px;
+}
+.painel-edicao {
+  border-color: #83b4eb;
+  scroll-margin-top: 100px;
+}
+.painel-edicao > h2 {
+  margin-bottom: 20px;
+  scroll-margin-top: 100px;
+}
+.estado-carregando,
+.estado-vazio {
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--fundo);
+  color: var(--texto-sutil);
+}
+.feedback-sucesso {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #b4dec3;
+  border-radius: 10px;
+  background: var(--verde-claro);
+  color: var(--verde-escuro);
+}
+.app .erro {
+  color: #a62c25;
+}
+.catalogo-usinas button:disabled {
+  cursor: default;
+}
+.tabela-rolagem {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  margin-top: 20px;
+}
+.tabela-rolagem caption {
+  text-align: left;
+  padding: 12px;
+  color: var(--texto-sutil);
+}
+.tabela-rolagem th {
+  background: var(--azul-claro);
+  font-weight: 700;
+}
+.tabela-rolagem tbody tr:nth-child(even) {
+  background: #f7faff;
+}
+.tabela-rolagem tbody tr:hover {
+  background: var(--azul-claro);
+}
+@media (max-width: 600px) {
+  .catalogo-lista li > div:first-child,
+  .catalogo-lista li > .catalogo-actions {
+    flex-basis: 100%;
+  }
+  .acoes-form > button,
+  .acoes-form > a,
+  .catalogo-form > .catalogo-actions > button {
+    flex: 1 1 100%;
+  }
+  .catalogo-heading > .catalogo-actions {
+    width: 100%;
+  }
+  .catalogo-usinas .paginacao {
+    gap: 12px;
+  }
+  .catalogo-usinas .paginacao > span {
+    order: -1;
+    width: 100%;
+    text-align: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *::before,
+  .app *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

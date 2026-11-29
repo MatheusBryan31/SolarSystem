@@ -1,7 +1,19 @@
+import {
+  rotulo,
+  PainelEdicao,
+  Feedback,
+  Estado,
+  dataHora,
+  mensagem,
+  Paginacao,
+  Titulo,
+  useDados,
+} from '../componentes/Dados';
+
 import { useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { Estado, dataHora, mensagem, Paginacao, Titulo, useDados } from '../componentes/Dados';
+
 import type { Alerta, Pagina } from '../tipos';
 export function Alarmes() {
   const { usuario } = useAuth();
@@ -10,6 +22,7 @@ export function Alarmes() {
     [pagina, setPagina] = useState(1),
     [busca, setBusca] = useState(''),
     [erro, setErro] = useState(''),
+    [aviso, setAviso] = useState(''),
     [busy, setBusy] = useState(false);
   const result = useDados<Pagina<Alerta>>(
     `/alerts?pagina=${pagina}&porPagina=20${status ? `&status=${status}` : ''}${tipo ? `&type=${tipo}` : ''}`,
@@ -26,9 +39,11 @@ export function Alarmes() {
     if (!resolve) return;
     setBusy(true);
     setErro('');
+    setAviso('');
     try {
       await api(`/alerts/${resolve.id}/resolve`, { metodo: 'PATCH', corpo: { reason } });
       setResolve(null);
+      setAviso('Alerta resolvido.');
       result.reload();
       history.reload();
     } catch (e) {
@@ -40,8 +55,10 @@ export function Alarmes() {
   async function reconhecer(item: Alerta) {
     setBusy(true);
     setErro('');
+    setAviso('');
     try {
       await api(`/alerts/${item.id}/ack`, { metodo: 'PATCH' });
+      setAviso('Alerta reconhecido.');
       result.reload();
     } catch (e) {
       setErro(mensagem(e));
@@ -100,13 +117,22 @@ export function Alarmes() {
           Filtrar mensagem nesta página
           <input value={busca} onChange={(e) => setBusca(e.target.value)} />
         </label>
+        {(busca || tipo || status) && (
+          <button
+            type="button"
+            onClick={() => {
+              setBusca('');
+              setTipo('');
+              setStatus('');
+              setPagina(1);
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
       </section>
       <Estado {...result} />
-      {erro && (
-        <p className="erro" role="alert">
-          {erro}
-        </p>
-      )}
+      <Feedback erro={erro} aviso={aviso} />
       {result.data && (
         <section className="cartao">
           <ul className="catalogo-lista">
@@ -119,7 +145,7 @@ export function Alarmes() {
                     <p>{a.message}</p>
                     {a.isSimulated && <p className="aviso-simulacao">SIMULADO · não gera e-mail</p>}
                     <small>
-                      {a.severity} · {a.status} · {dataHora(a.openedAt)}
+                      {rotulo(a.severity)} · {rotulo(a.status)} · {dataHora(a.openedAt)}
                     </small>
                   </div>
                   <div className="catalogo-actions">
@@ -152,39 +178,48 @@ export function Alarmes() {
               ))}
           </ul>
           {!result.data.itens.length && <p>Nenhum alarme encontrado.</p>}
+          {!!result.data.itens.length &&
+            !result.data.itens.some((a) => a.message.toLowerCase().includes(busca.toLowerCase())) && (
+              <p className="estado-vazio">Nenhuma mensagem corresponde ao filtro nesta página.</p>
+            )}
           <Paginacao pagina={pagina} total={result.data.total} mudar={setPagina} />
         </section>
       )}
       {resolve && (
-        <section className="cartao">
-          <h2>Resolver alerta</h2>
+        <PainelEdicao titulo={'Resolver alerta'}>
           <p>
             A condição deve ter cessado, ou o monitoramento/política deve ter sido desativado após revisão. O
             servidor verifica essa condição.
           </p>
-          <form className="catalogo-form" onSubmit={resolver}>
-            <label>
-              Motivo da resolução
-              <input
-                required
-                minLength={3}
-                maxLength={500}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </label>
-            <button className="botao" disabled={busy}>
-              Confirmar resolução
-            </button>
-            <button type="button" onClick={() => setResolve(null)}>
-              Cancelar
-            </button>
+          <p>
+            <strong>{resolve.plant?.name ?? 'Integração'}</strong> · {resolve.message}
+          </p>
+          <form className="catalogo-form" onSubmit={resolver} aria-busy={busy}>
+            <fieldset className="campos-grade" disabled={busy}>
+              <label>
+                Motivo da resolução
+                <input
+                  required
+                  minLength={3}
+                  maxLength={500}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+              <div className="acoes-form">
+                <button className="botao" disabled={busy}>
+                  Confirmar resolução
+                </button>
+                <button type="button" onClick={() => setResolve(null)}>
+                  Cancelar
+                </button>
+              </div>
+            </fieldset>
           </form>
-        </section>
+        </PainelEdicao>
       )}
       {historyId && (
-        <section className="cartao">
-          <h2>Histórico do alerta</h2>
+        <PainelEdicao titulo={'Histórico do alerta'}>
           <button onClick={() => setHistoryId('')}>Fechar histórico</button>
           <Estado {...history} />
           {history.data && (
@@ -192,16 +227,21 @@ export function Alarmes() {
               <ol>
                 {history.data.itens.map((event) => (
                   <li key={event.id}>
-                    {dataHora(event.createdAt)} · {event.status}
+                    {dataHora(event.createdAt)} · {rotulo(event.status)}
                     {event.isSimulated ? ' · SIMULADO' : ''}
                     {event.reason ? ` · ${event.reason}` : ''}
                   </li>
                 ))}
               </ol>
-              <Paginacao pagina={historyPage} total={history.data.total} mudar={setHistoryPage} />
+              <Paginacao
+                nome="Paginação do histórico"
+                pagina={historyPage}
+                total={history.data.total}
+                mudar={setHistoryPage}
+              />
             </>
           )}
-        </section>
+        </PainelEdicao>
       )}
     </div>
   );

@@ -1,9 +1,11 @@
+import { Feedback, rotulo, Estado, mensagem, Titulo, useDados } from '../componentes/Dados';
+
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api';
 import { AlertSettings } from '../componentes/AlertSettings';
 import { useAuth } from '../auth';
-import { Estado, mensagem, Titulo, useDados } from '../componentes/Dados';
+
 import type { Integracao } from '../tipos';
 interface Provider {
   tipo: string;
@@ -64,19 +66,15 @@ export function Configuracoes() {
         <p>
           {usuario?.nome} · {usuario?.email}
         </p>
-        <p>Perfil: {usuario?.role}</p>
+        <p>Perfil: {rotulo(usuario?.role ?? '')}</p>
         <Link to="/alterar-senha">Alterar senha</Link>
         <p className="sutil">
           Preferências globais ainda não estão disponíveis. As alterações de integrações só são confirmadas
           depois de salvas no servidor.
         </p>
       </section>
-      {erro && (
-        <p className="erro" role="alert">
-          {erro}
-        </p>
-      )}
-      {aviso && <p role="status">{aviso}</p>}
+      <Feedback erro={erro} />
+      <Feedback aviso={aviso} />
       <Estado {...providers} />
       <Estado {...integrations} />
       {staff && (
@@ -110,55 +108,59 @@ export function Configuracoes() {
       {admin && (
         <section className="cartao">
           <h2>Nova integração</h2>
-          <form className="catalogo-form" onSubmit={criar}>
-            <label>
-              Nome da conta
-              <input
-                required
-                minLength={2}
-                maxLength={120}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label>
-              Plataforma
-              <select
-                required
-                value={provider}
-                onChange={(e) => {
-                  setProvider(e.target.value);
-                  setCredentials({});
-                }}
-              >
-                <option value="">Selecione</option>
-                {providers.data?.map((p) => (
-                  <option key={p.tipo} value={p.tipo}>
-                    {p.nome}
-                  </option>
+          <form className="catalogo-form" onSubmit={criar} aria-busy={busy}>
+            <fieldset className="campos-grade" disabled={busy}>
+              <label>
+                Nome da conta
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label>
+                Plataforma
+                <select
+                  required
+                  value={provider}
+                  onChange={(e) => {
+                    setProvider(e.target.value);
+                    setCredentials({});
+                  }}
+                >
+                  <option value="">Selecione</option>
+                  {providers.data?.map((p) => (
+                    <option key={p.tipo} value={p.tipo}>
+                      {p.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {providers.data
+                ?.find((p) => p.tipo === provider)
+                ?.campos.map((field) => (
+                  <label key={field.chave}>
+                    {field.rotulo}
+                    <input
+                      required={field.obrigatorio}
+                      type={
+                        field.tipo === 'number' ? 'number' : field.tipo === 'password' ? 'password' : 'text'
+                      }
+                      autoComplete="off"
+                      value={credentials[field.chave] ?? ''}
+                      onChange={(e) => setCredentials({ ...credentials, [field.chave]: e.target.value })}
+                    />
+                    <small>{field.ajuda}</small>
+                  </label>
                 ))}
-              </select>
-            </label>
-            {providers.data
-              ?.find((p) => p.tipo === provider)
-              ?.campos.map((field) => (
-                <label key={field.chave}>
-                  {field.rotulo}
-                  <input
-                    required={field.obrigatorio}
-                    type={
-                      field.tipo === 'number' ? 'number' : field.tipo === 'password' ? 'password' : 'text'
-                    }
-                    autoComplete="off"
-                    value={credentials[field.chave] ?? ''}
-                    onChange={(e) => setCredentials({ ...credentials, [field.chave]: e.target.value })}
-                  />
-                  <small>{field.ajuda}</small>
-                </label>
-              ))}
-            <button className="botao" disabled={busy || !provider}>
-              Cadastrar integração
-            </button>
+              <div className="acoes-form">
+                <button className="botao" disabled={busy || !provider}>
+                  {busy ? 'Cadastrando…' : 'Cadastrar integração'}
+                </button>
+              </div>
+            </fieldset>
           </form>
         </section>
       )}

@@ -1,8 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
-import { api } from '../api';
-import { useAuth } from '../auth';
 import {
+  rotulo,
+  PainelEdicao,
+  Feedback,
   Estado,
   dataHora,
   mensagem,
@@ -11,6 +10,12 @@ import {
   useDados,
   useCatalogoUsinas,
 } from '../componentes/Dados';
+
+import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
+import { api } from '../api';
+import { useAuth } from '../auth';
+
 import type { Pagina } from '../tipos';
 interface Inversor {
   id: string;
@@ -128,80 +133,85 @@ export function Inversores() {
       </section>
       <Estado {...choices} />
       <Estado {...result} />
+      {!plant && <p className="estado-vazio">Selecione uma usina para consultar ou cadastrar inversores.</p>}
       {!plant && <p>Selecione uma usina para consultar os equipamentos.</p>}
-      {erro && (
-        <p role="alert" className="erro">
-          {erro}
-        </p>
-      )}
-      {aviso && <p role="status">{aviso}</p>}
+      <Feedback erro={erro} />
+      <Feedback aviso={aviso} />
       {editor && (
-        <section className="cartao">
-          <h2>{editor.id ? 'Editar' : 'Cadastrar'} inversor</h2>
-          <form className="catalogo-form" onSubmit={salvar}>
-            {(
-              [
-                ['manufacturer', 'Fabricante'],
-                ['model', 'Modelo'],
-                ['serialNumber', 'Número de série'],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  required
-                  maxLength={160}
-                  disabled={busy}
-                  value={editor[key] ?? ''}
-                  onChange={(e) => setEditor({ ...editor, [key]: e.target.value })}
-                />
+        <PainelEdicao titulo={editor.id ? 'Editar inversor' : 'Cadastrar inversor'}>
+          <form className="catalogo-form" onSubmit={salvar} aria-busy={busy}>
+            <fieldset className="campos-grade" disabled={busy}>
+              {(
+                [
+                  ['manufacturer', 'Fabricante'],
+                  ['model', 'Modelo'],
+                  ['serialNumber', 'Número de série'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    required
+                    maxLength={160}
+                    disabled={busy}
+                    value={editor[key] ?? ''}
+                    onChange={(e) => setEditor({ ...editor, [key]: e.target.value })}
+                  />
+                </label>
+              ))}
+              <label>
+                Estado operacional
+                <select
+                  value={editor.status}
+                  onChange={(e) => setEditor({ ...editor, status: e.target.value })}
+                >
+                  {['UNKNOWN', 'ONLINE', 'OFFLINE', 'FAULT', 'MAINTENANCE'].map((s) => (
+                    <option key={s} value={s}>
+                      {rotulo(s)}
+                    </option>
+                  ))}
+                </select>
               </label>
-            ))}
-            <label>
-              Estado operacional
-              <select
-                value={editor.status}
-                onChange={(e) => setEditor({ ...editor, status: e.target.value })}
-              >
-                {['UNKNOWN', 'ONLINE', 'OFFLINE', 'FAULT', 'MAINTENANCE'].map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
-            <p className="sutil">Estado declarado manualmente. Não cria uma leitura de comunicação.</p>
-            <button className="botao" disabled={busy}>
-              Salvar inversor
-            </button>
-            <button type="button" disabled={busy} onClick={() => setEditor(null)}>
-              Cancelar
-            </button>
+              <p className="sutil">Estado declarado manualmente. Não cria uma leitura de comunicação.</p>
+              <div className="acoes-form">
+                <button className="botao" disabled={busy}>
+                  {busy ? 'Salvando…' : 'Salvar inversor'}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setEditor(null)}>
+                  Cancelar
+                </button>
+              </div>
+            </fieldset>
           </form>
-        </section>
+        </PainelEdicao>
       )}
       {archive && (
-        <section className="cartao">
-          <h2>Arquivar {archive.serialNumber}</h2>
-          <form className="catalogo-form" onSubmit={arquivar}>
-            <label>
-              Confirme a série
-              <input required value={serial} onChange={(e) => setSerial(e.target.value)} />
-            </label>
-            <label>
-              Motivo
-              <input
-                required
-                minLength={3}
-                maxLength={500}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </label>
-            <button disabled={busy}>Confirmar arquivamento</button>
-            <button type="button" onClick={() => setArchive(null)}>
-              Cancelar
-            </button>
+        <PainelEdicao titulo={'Arquivar ' + archive.serialNumber}>
+          <form className="catalogo-form" onSubmit={arquivar} aria-busy={busy}>
+            <fieldset className="campos-grade" disabled={busy}>
+              <label>
+                Confirme a série
+                <input required value={serial} onChange={(e) => setSerial(e.target.value)} />
+              </label>
+              <label>
+                Motivo
+                <input
+                  required
+                  minLength={3}
+                  maxLength={500}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+              <div className="acoes-form">
+                <button disabled={busy}>Confirmar arquivamento</button>
+                <button type="button" onClick={() => setArchive(null)}>
+                  Cancelar
+                </button>
+              </div>
+            </fieldset>
           </form>
-        </section>
+        </PainelEdicao>
       )}
       {result.data && (
         <section className="cartao">
@@ -217,7 +227,7 @@ export function Inversores() {
                       {i.manufacturer} · {i.model}
                     </strong>
                     <p>
-                      Série: {i.serialNumber} · {i.status} · {i.origin}
+                      Série: {i.serialNumber} · {rotulo(i.status)} · {rotulo(i.origin)}
                     </p>
                     <small>Última comunicação: {dataHora(i.lastCommunicationAt)}</small>
                   </div>
@@ -244,6 +254,10 @@ export function Inversores() {
               ))}
           </ul>
           {!result.data.itens.length && <p>Nenhum inversor cadastrado.</p>}
+          {!!result.data.itens.length &&
+            !result.data.itens.some((i) =>
+              `${i.manufacturer} ${i.model} ${i.serialNumber}`.toLowerCase().includes(busca.toLowerCase()),
+            ) && <p className="estado-vazio">Nenhum inversor corresponde ao filtro nesta página.</p>}
           <Paginacao pagina={pagina} total={result.data.total} mudar={setPagina} />
         </section>
       )}

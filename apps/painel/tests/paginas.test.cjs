@@ -271,6 +271,7 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
   await page.getByRole('button', { name: 'Próxima' }).click();
   await page.getByText('Segunda Página', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Novo cliente' }).click();
+  assert.equal(await page.locator(':focus').textContent(), 'Novo cliente');
   await page.getByLabel('Nome', { exact: true }).fill('Cliente Novo');
   await page.getByLabel('E-mail', { exact: true }).fill('novo@example.test');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
@@ -317,11 +318,11 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
   assert.equal(writes.find((w) => w.method === 'DELETE').body.revision, 0);
   await page.goto(origin + 'alarmes');
   await page.getByRole('button', { name: 'Reconhecer', exact: true }).click();
-  await page.getByText('ACKNOWLEDGED', { exact: false }).waitFor();
+  await page.getByText(/Reconhecido ·/).waitFor();
   await page.getByRole('button', { name: 'Resolver', exact: true }).click();
   await page.getByLabel('Motivo da resolução').fill('Inspeção concluída');
   await page.getByRole('button', { name: 'Confirmar resolução' }).click();
-  await page.getByText('RESOLVED', { exact: false }).waitFor();
+  await page.getByText(/Resolvido ·/).waitFor();
   await page.getByRole('button', { name: 'Histórico', exact: true }).click();
   await page.getByText('Inspeção concluída', { exact: false }).waitFor();
   await page.goto(origin + 'relatorios?usina=p1');
@@ -385,6 +386,15 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
       await page.goto(origin + route);
       await page.locator('main').waitFor();
       await page.waitForTimeout(70);
+      if (process.env.PAINEL_SCREENSHOT_DIR && [1366, 320].includes(width)) {
+        await page.screenshot({
+          path: path.join(
+            process.env.PAINEL_SCREENSHOT_DIR,
+            `${width}-${route.split('?')[0].replaceAll('/', '-') || 'inicio'}.png`,
+          ),
+          fullPage: true,
+        });
+      }
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
         `overflow ${route} @ ${width}`,

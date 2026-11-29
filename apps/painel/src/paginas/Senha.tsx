@@ -28,7 +28,7 @@ export function RecuperarSenha() {
 
   return (
     <main className="tela-cheia">
-      <form className="login-cartao" onSubmit={enviar}>
+      <form className="login-cartao" onSubmit={enviar} aria-busy={enviando}>
         <h1>Recuperar senha</h1>
         {mensagem ? (
           <p role="status">{mensagem}</p>
@@ -37,7 +37,7 @@ export function RecuperarSenha() {
             <label>
               E-mail
               <span className="campo">
-                <input name="email" type="email" autoComplete="username" required />
+                <input name="email" type="email" autoComplete="username" required disabled={enviando} />
               </span>
             </label>
             {erro && (
@@ -46,7 +46,7 @@ export function RecuperarSenha() {
               </p>
             )}
             <button type="submit" className="botao" disabled={enviando}>
-              Enviar instruções
+              {enviando ? 'Enviando…' : 'Enviar instruções'}
             </button>
           </>
         )}
@@ -101,7 +101,7 @@ export function FormularioSenha({ redefinir = false }: { redefinir?: boolean }) 
   }
 
   return (
-    <form className="login-cartao" onSubmit={enviar}>
+    <form className="login-cartao" onSubmit={enviar} aria-busy={enviando}>
       <h1>{redefinir ? 'Redefinir senha' : 'Alterar senha'}</h1>
       {concluido ? (
         <>
@@ -119,20 +119,44 @@ export function FormularioSenha({ redefinir = false }: { redefinir?: boolean }) 
             <label>
               Senha atual
               <span className="campo">
-                <input name="senhaAtual" type="password" autoComplete="current-password" required />
+                <input
+                  name="senhaAtual"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  disabled={enviando}
+                />
               </span>
             </label>
           )}
           <label>
             Nova senha
             <span className="campo">
-              <input name="novaSenha" type="password" autoComplete="new-password" minLength={10} required />
+              <input
+                name="novaSenha"
+                type="password"
+                autoComplete="new-password"
+                minLength={10}
+                required
+                disabled={enviando}
+                aria-describedby="ajuda-nova-senha"
+              />
             </span>
           </label>
+          <p className="sutil" id="ajuda-nova-senha">
+            Use pelo menos 10 caracteres e até 72 bytes.
+          </p>
           <label>
             Confirmar nova senha
             <span className="campo">
-              <input name="confirmacao" type="password" autoComplete="new-password" minLength={10} required />
+              <input
+                name="confirmacao"
+                type="password"
+                autoComplete="new-password"
+                minLength={10}
+                required
+                disabled={enviando}
+              />
             </span>
           </label>
           {erro && (
@@ -141,9 +165,10 @@ export function FormularioSenha({ redefinir = false }: { redefinir?: boolean }) 
             </p>
           )}
           <button type="submit" className="botao" disabled={enviando}>
-            Salvar senha
+            {enviando ? 'Salvando…' : 'Salvar senha'}
           </button>
           {redefinir && <Link to="/recuperar-senha">Solicitar um novo link</Link>}
+          {!redefinir && <Link to="/configuracoes">Voltar às configurações</Link>}
         </>
       )}
     </form>

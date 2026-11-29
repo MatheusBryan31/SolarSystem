@@ -1,7 +1,18 @@
+import {
+  rotulo,
+  PainelEdicao,
+  Feedback,
+  Estado,
+  mensagem,
+  Paginacao,
+  Titulo,
+  useDados,
+} from '../componentes/Dados';
+
 import { useState, type FormEvent } from 'react';
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
-import { Estado, mensagem, Paginacao, Titulo, useDados } from '../componentes/Dados';
+
 import type { Pagina, Perfil } from '../tipos';
 
 interface Registro {
@@ -159,135 +170,158 @@ export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
             >
               <option value="">Todos</option>
               {['ADMIN', 'OPERATOR', 'CLIENT'].map((r) => (
-                <option key={r}>{r}</option>
+                <option key={r} value={r}>
+                  {rotulo(r)}
+                </option>
               ))}
             </select>
           </label>
         )}
+        {(busca || role) && (
+          <button
+            type="button"
+            onClick={() => {
+              setBusca('');
+              setRole('');
+              setPagina(1);
+            }}
+          >
+            Limpar filtros
+          </button>
+        )}
       </section>
       <Estado {...result} />
-      {erro && (
-        <p className="erro" role="alert">
-          {erro}
-        </p>
-      )}
-      {aviso && <p role="status">{aviso}</p>}
+      <Feedback erro={erro} />
+      <Feedback aviso={aviso} />
       {editor && (
-        <section className="cartao">
-          <h2>{editor.id ? 'Dados do cadastro' : 'Novo cadastro'}</h2>
-          <form onSubmit={salvar} className="catalogo-form">
-            <label>
-              Nome
-              <input
-                required
-                minLength={2}
-                maxLength={120}
-                disabled={!equipe || busy}
-                value={editor.name}
-                onChange={(e) => setEditor({ ...editor, name: e.target.value })}
-              />
-            </label>
-            <label>
-              E-mail
-              <input
-                type="email"
-                required={usuarios}
-                disabled={!equipe || busy}
-                value={editor.email ?? ''}
-                onChange={(e) => setEditor({ ...editor, email: e.target.value })}
-              />
-            </label>
-            {usuarios ? (
-              <>
-                <label>
-                  Perfil
-                  <select
-                    disabled={busy || editor.id === usuario?.id}
-                    aria-label="Perfil do usuário"
-                    value={editor.role}
-                    onChange={(e) => setEditor({ ...editor, role: e.target.value as Perfil, clientId: null })}
-                  >
-                    {['ADMIN', 'OPERATOR', 'CLIENT'].map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </select>
-                </label>
-                {editor.role === 'CLIENT' && (
+        <PainelEdicao
+          titulo={
+            editor.id
+              ? equipe
+                ? 'Editar cadastro'
+                : 'Consultar cadastro'
+              : usuarios
+                ? 'Novo usuário'
+                : 'Novo cliente'
+          }
+        >
+          <form onSubmit={salvar} className="catalogo-form" aria-busy={busy}>
+            <fieldset className="campos-grade" disabled={busy}>
+              <label>
+                Nome
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  disabled={!equipe || busy}
+                  value={editor.name}
+                  onChange={(e) => setEditor({ ...editor, name: e.target.value })}
+                />
+              </label>
+              <label>
+                E-mail
+                <input
+                  type="email"
+                  required={usuarios}
+                  disabled={!equipe || busy}
+                  value={editor.email ?? ''}
+                  onChange={(e) => setEditor({ ...editor, email: e.target.value })}
+                />
+              </label>
+              {usuarios ? (
+                <>
                   <label>
-                    Cliente responsável
+                    Perfil
                     <select
-                      required
-                      value={editor.clientId ?? ''}
-                      onChange={(e) => setEditor({ ...editor, clientId: e.target.value })}
+                      disabled={busy || editor.id === usuario?.id}
+                      aria-label="Perfil do usuário"
+                      value={editor.role}
+                      onChange={(e) =>
+                        setEditor({ ...editor, role: e.target.value as Perfil, clientId: null })
+                      }
                     >
-                      <option value="">Selecione</option>
-                      {clientes.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
+                      {['ADMIN', 'OPERATOR', 'CLIENT'].map((r) => (
+                        <option key={r}>{r}</option>
                       ))}
                     </select>
                   </label>
-                )}
-                <label>
-                  {editor.id ? 'Nova senha (opcional)' : 'Senha'}
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    required={!editor.id}
-                    minLength={10}
-                    disabled={busy}
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                  />
-                </label>
-                {editor.id && (
-                  <label className="catalogo-check">
+                  {editor.role === 'CLIENT' && (
+                    <label>
+                      Cliente responsável
+                      <select
+                        required
+                        value={editor.clientId ?? ''}
+                        onChange={(e) => setEditor({ ...editor, clientId: e.target.value })}
+                      >
+                        <option value="">Selecione</option>
+                        {clientes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    {editor.id ? 'Nova senha (opcional)' : 'Senha'}
                     <input
-                      type="checkbox"
-                      disabled={busy || editor.id === usuario?.id}
-                      checked={editor.active}
-                      onChange={(e) => setEditor({ ...editor, active: e.target.checked })}
+                      type="password"
+                      autoComplete="new-password"
+                      required={!editor.id}
+                      minLength={10}
+                      disabled={busy}
+                      value={senha}
+                      onChange={(e) => setSenha(e.target.value)}
                     />
-                    Usuário ativo
                   </label>
-                )}
-              </>
-            ) : (
-              <>
-                <label>
-                  CPF/CNPJ (somente números)
-                  <input
-                    maxLength={14}
-                    pattern="([0-9]{11}|[0-9]{14})"
-                    disabled={!equipe || busy}
-                    value={editor.document ?? ''}
-                    onChange={(e) => setEditor({ ...editor, document: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Telefone
-                  <input
-                    maxLength={20}
-                    disabled={!equipe || busy}
-                    value={editor.phone ?? ''}
-                    onChange={(e) => setEditor({ ...editor, phone: e.target.value })}
-                  />
-                </label>
-              </>
-            )}
-            <div className="catalogo-actions">
-              {equipe && (
-                <button className="botao" disabled={busy}>
-                  Salvar
-                </button>
+                  {editor.id && (
+                    <label className="catalogo-check">
+                      <input
+                        type="checkbox"
+                        disabled={busy || editor.id === usuario?.id}
+                        checked={editor.active}
+                        onChange={(e) => setEditor({ ...editor, active: e.target.checked })}
+                      />
+                      Usuário ativo
+                    </label>
+                  )}
+                </>
+              ) : (
+                <>
+                  <label>
+                    CPF/CNPJ (somente números)
+                    <input
+                      maxLength={14}
+                      pattern="([0-9]{11}|[0-9]{14})"
+                      disabled={!equipe || busy}
+                      value={editor.document ?? ''}
+                      onChange={(e) => setEditor({ ...editor, document: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Telefone
+                    <input
+                      maxLength={20}
+                      disabled={!equipe || busy}
+                      value={editor.phone ?? ''}
+                      onChange={(e) => setEditor({ ...editor, phone: e.target.value })}
+                    />
+                  </label>
+                </>
               )}
-              <button type="button" disabled={busy} onClick={() => setEditor(null)}>
-                Fechar
-              </button>
-            </div>
+              <div className="catalogo-actions">
+                {equipe && (
+                  <button className="botao" disabled={busy}>
+                    {busy ? 'Salvando…' : 'Salvar'}
+                  </button>
+                )}
+                <button type="button" disabled={busy} onClick={() => setEditor(null)}>
+                  Fechar
+                </button>
+              </div>
+            </fieldset>
           </form>
-        </section>
+        </PainelEdicao>
       )}
       {result.data && (
         <section className="cartao">
@@ -298,7 +332,7 @@ export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
                   <strong>{item.name}</strong>
                   {usuarios && (
                     <p>
-                      {item.email} · {item.role} · {item.active ? 'Ativo' : 'Desativado'}
+                      {item.email} · {rotulo(item.role ?? '')} · {item.active ? 'Ativo' : 'Desativado'}
                     </p>
                   )}
                 </div>

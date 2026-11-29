@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { listarTudo } from '../api';
 import { useAuth } from '../auth';
 import { Icone, type NomeIcone } from '../componentes/Icone';
@@ -59,7 +60,12 @@ export function Inicio() {
         </button>
       </div>
     );
-  if (!usinas) return <div className="carregando">Carregando dados das usinas...</div>;
+  if (!usinas)
+    return (
+      <div className="carregando" role="status">
+        Carregando dados das usinas...
+      </div>
+    );
 
   // ===== Os números (calculados a partir das usinas) =====
   const capacidadeTotal = soma(usinas, (u) => u.capacityKwp);
@@ -161,8 +167,15 @@ export function Inicio() {
           <Icone nome="usina" tamanho={40} />
           <h2>Nenhuma usina por aqui ainda</h2>
           <p className="sutil">
-            Cadastre uma usina manual ou revise e confirme uma descoberta de integração para começar.
+            {usuario?.role === 'CLIENT'
+              ? 'As usinas vinculadas à sua conta aparecerão aqui.'
+              : 'Cadastre uma usina ou revise as descobertas de integração para começar.'}
           </p>
+          {usuario?.role !== 'CLIENT' && (
+            <Link className="botao" to="/usinas/cadastro">
+              Cadastrar usina
+            </Link>
+          )}
         </section>
       ) : (
         <>
@@ -241,9 +254,9 @@ export function Inicio() {
               <ul className="barras">
                 {ranking.map((u) => (
                   <li key={u.id}>
-                    <span className="barras-nome" title={u.name}>
+                    <Link className="barras-nome" title={u.name} to={`/usinas/${u.id}`}>
                       {u.name}
-                    </span>
+                    </Link>
                     <span className="barras-trilho">
                       <span
                         className={`barras-valor ${statusInfo[u.status].classe}`}
@@ -281,11 +294,11 @@ export function Inicio() {
             <article className="cartao largo">
               <header className="cartao-topo">
                 <h2>Alertas que precisam de atenção</h2>
-                <span className="sutil">{alertas.length} ativo(s)</span>
+                <Link to="/alarmes">Ver todos ({alertas.length})</Link>
               </header>
               {alertas.length === 0 ? (
                 <p className="tudo-certo">
-                  <Icone nome="check" /> Nenhum alerta ativo. Todas as usinas operando normalmente.
+                  <Icone nome="check" /> Nenhum alerta ativo.
                 </p>
               ) : (
                 <ul className="alertas">
