@@ -101,6 +101,22 @@ test('painel recupera sessão, reautentica na rota anterior e confirma logout', 
   indisponivel = false;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
   await page.waitForURL('**/login');
+  const campoSenha = page.locator('input[autocomplete="current-password"]');
+  await campoSenha.pressSequentially('SenhaTeste123');
+  assert.equal(await page.getByRole('button', { name: /^(Mostrar|Ocultar) senha$/ }).count(), 1);
+  assert.equal(await campoSenha.getAttribute('type'), 'password');
+  if (process.env.PAINEL_SCREENSHOT_DIR) {
+    await page.locator('.login-cartao').screenshot({
+      path: path.join(process.env.PAINEL_SCREENSHOT_DIR, 'login-senha-preenchida.png'),
+    });
+  }
+  await page.getByRole('button', { name: 'Mostrar senha', exact: true }).click();
+  assert.equal(await campoSenha.getAttribute('type'), 'text');
+  assert.equal(await campoSenha.inputValue(), 'SenhaTeste123');
+  await page.getByRole('button', { name: 'Ocultar senha', exact: true }).press('Space');
+  assert.equal(await campoSenha.getAttribute('type'), 'password');
+  assert.equal(await campoSenha.inputValue(), 'SenhaTeste123');
+  assert.equal(new URL(page.url()).pathname, '/login');
   await entrar('correta');
   await page.getByRole('alert').filter({ hasText: 'Tente novamente em 3 s.' }).waitFor();
   const botaoEntrar = page.getByRole('button', { name: 'Entrar', exact: true });

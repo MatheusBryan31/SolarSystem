@@ -281,6 +281,10 @@ h2 {
   display: grid;
   padding: 4px;
 }
+/* O login já oferece um botão próprio para mostrar e ocultar a senha. */
+.login input[type='password']::-ms-reveal {
+  display: none;
+}
 .seguranca {
   display: flex;
   align-items: center;
