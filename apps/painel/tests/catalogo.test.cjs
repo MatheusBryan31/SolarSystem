@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require('../../web/tests/node_modules/playwright');
+const { chromium } = require('playwright');
 
 test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móvel', async (t) => {
   const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
@@ -28,6 +28,7 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
     revision: 0,
   };
   let discovered = false;
+  let integrationReads = 0;
   const discovery = {
     id: 'discovery',
     integrationId: integration.id,
@@ -48,8 +49,10 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
       data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
     else if (pathname === '/api/alerts') data = envelope([]);
     else if (pathname === '/api/clients') data = envelope([]);
-    else if (pathname === '/api/integrations') data = [integration];
-    else if (pathname.endsWith('/sync')) {
+    else if (pathname === '/api/integrations') {
+      integrationReads++;
+      data = [integration];
+    } else if (pathname.endsWith('/sync')) {
       discovered = true;
       data = { descobertasPendentes: 1 };
     } else if (pathname.endsWith('/discoveries')) data = envelope(discovered ? [discovery] : []);
@@ -58,8 +61,11 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
       const body = route.request().postDataJSON();
       assert.equal(body.name, 'Minha usina');
       assert.equal(body.capacityKwp, 25);
+      assert.equal(body.latitude, -23);
+      assert.equal(body.longitude, -46);
       data = {
         ...body,
+        operationStartDate: '2020-01-01T00:00:00.000Z',
         id: 'plant',
         origin: 'MANUAL',
         revision: 0,
@@ -104,11 +110,38 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   await page.waitForURL('**/usinas/cadastro');
   await page.getByLabel('Nome Usina', { exact: true }).fill('Minha usina');
   await page.getByLabel('Potência instalada (kWp)', { exact: true }).fill('25');
+  await page.getByLabel('Início da operação', { exact: true }).fill('2020-01-01');
+  await page.getByLabel('Latitude', { exact: true }).fill('-91');
+  await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
+  assert.equal(plants.length, 0);
+  assert.equal(
+    await page.getByLabel('Latitude', { exact: true }).evaluate((el) => el.validity.rangeUnderflow),
+    true,
+  );
+  await page.getByLabel('Latitude', { exact: true }).fill('-23');
+  await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Informe latitude e longitude juntas' }).waitFor();
+  assert.equal(plants.length, 0);
+  await page.getByLabel('Longitude', { exact: true }).fill('-46');
   await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
   await page.waitForURL('**/usinas/plant');
   await page.getByRole('heading', { name: 'Minha usina', exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Início da operação', { exact: true }).inputValue(), '2020-01-01');
+  await page.getByRole('link', { name: 'Cadastro', exact: true }).click();
+  await page.getByRole('heading', { name: 'Cadastro de usina', exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Nome Usina', { exact: true }).inputValue(), '');
   await page.getByRole('link', { name: 'Usinas', exact: true }).click();
   await page.getByRole('heading', { name: 'Cadastros (1)' }).waitFor();
+  await page
+    .getByLabel('Integração', { exact: true })
+    .getByRole('option', { name: integration.name })
+    .waitFor({ state: 'attached' });
+  const reads = integrationReads;
+  const busca = page.getByLabel('Buscar usina');
+  const respostaBusca = page.waitForResponse((response) => response.url().includes('busca=Minha'));
+  await busca.fill('Minha');
+  await respostaBusca;
+  assert.equal(integrationReads, reads);
   await page.getByLabel('Integração', { exact: true }).selectOption('integration');
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
   await page.getByLabel('Cadastro existente', { exact: true }).selectOption('plant');

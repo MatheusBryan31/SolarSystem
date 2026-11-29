@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
@@ -32,13 +32,29 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     [aviso, setAviso] = useState(''),
     [busy, setBusy] = useState(false);
   const staff = usuario?.role !== 'CLIENT';
+  const limites: Record<string, InputHTMLAttributes<HTMLInputElement>> = {
+    name: { minLength: 2, maxLength: 160 },
+    city: { maxLength: 120 },
+    capacityKwp: { min: 0 },
+    nominalPowerKw: { min: 0 },
+    moduleTiltDegrees: { min: 0, max: 90 },
+    latitude: { min: -90, max: 90 },
+    longitude: { min: -180, max: 180 },
+    operationStartDate: { min: '0001-01-01', max: new Date().toISOString().slice(0, 10) },
+    postalCode: { pattern: '[0-9]{5}-?[0-9]{3}' },
+    street: { maxLength: 200 },
+    addressNumber: { maxLength: 30 },
+    addressComplement: { maxLength: 200 },
+  };
   useEffect(() => {
     if (nova || result.data) {
       const record = result.data as unknown as Record<string, unknown> | null;
       const initial = Object.fromEntries(
         [...fields.map(([key]) => key), 'technicalNotes', 'installationType', 'state'].map((key) => [
           key,
-          String(record?.[key] ?? ''),
+          key === 'operationStartDate'
+            ? String(record?.[key] ?? '').slice(0, 10)
+            : String(record?.[key] ?? ''),
         ]),
       );
       setValues(initial);
@@ -62,10 +78,15 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   }, [staff]);
   async function salvar(e: FormEvent) {
     e.preventDefault();
+    if (busy || !staff) return;
     setBusy(true);
     setErro('');
     setAviso('');
     try {
+      if ((nova || values.name !== original.name) && (values.name ?? '').trim().length < 2)
+        throw new Error('Informe um nome com pelo menos 2 caracteres.');
+      if (!!values.latitude !== !!values.longitude)
+        throw new Error('Informe latitude e longitude juntas, ou remova ambas.');
       const body: Record<string, unknown> = nova ? {} : { revision: result.data!.revision };
       for (const [key, type] of [
         ...fields.map(([key, , type]) => [key, type]),
@@ -73,8 +94,10 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         ['installationType', 'text'],
         ['technicalNotes', 'text'],
       ]) {
-        const value = values[key] ?? '';
-        if (nova ? value !== '' : value !== original[key])
+        const raw = values[key] ?? '';
+        if (!nova && raw === original[key]) continue;
+        const value = raw.trim();
+        if (!nova || value !== '')
           body[key] = value === '' ? null : type === 'number' ? Number(value) : value;
       }
       if (nova) body.clientId = cliente || undefined;
@@ -93,6 +116,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     }
   }
   async function vincularCliente() {
+    if (busy || !staff || cliente === (result.data?.clientId ?? '')) return;
     setBusy(true);
     setErro('');
     try {
@@ -138,16 +162,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                   <input
                     type={type}
                     step={type === 'number' ? 'any' : undefined}
-                    min={type === 'number' && !['latitude', 'longitude'].includes(key) ? 0 : undefined}
-                    max={
-                      key === 'moduleTiltDegrees'
-                        ? 90
-                        : key === 'latitude'
-                          ? 90
-                          : key === 'longitude'
-                            ? 180
-                            : undefined
-                    }
+                    {...(nova || values[key] !== original[key] ? limites[key] : {})}
                     required={key === 'name'}
                     value={values[key] ?? ''}
                     onChange={(e) => setValues({ ...values, [key]: e.target.value })}
@@ -200,7 +215,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
             {nova && (
               <label>
                 Cliente
-                <select value={cliente} onChange={(e) => setCliente(e.target.value)}>
+                <select disabled={busy} value={cliente} onChange={(e) => setCliente(e.target.value)}>
                   <option value="">Sem vínculo</option>
                   {clientes.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -226,7 +241,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
             <div className="filtros">
               <label>
                 Cliente responsável
-                <select value={cliente} onChange={(e) => setCliente(e.target.value)}>
+                <select disabled={busy} value={cliente} onChange={(e) => setCliente(e.target.value)}>
                   <option value="">Sem vínculo</option>
                   {clientes.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -235,7 +250,10 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                   ))}
                 </select>
               </label>
-              <button disabled={busy} onClick={() => void vincularCliente()}>
+              <button
+                disabled={busy || cliente === (result.data.clientId ?? '')}
+                onClick={() => void vincularCliente()}
+              >
                 Atualizar cliente
               </button>
             </div>

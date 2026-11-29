@@ -69,11 +69,11 @@ export function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<Inicio />} />
         <Route path="/usinas" element={<Usinas />} />
-        <Route path="/usinas/cadastro" element={<UsinaDetalhes nova />} />
-        <Route path="/usinas/:id" element={<UsinaDetalhes />} />
+        <Route path="/usinas/cadastro" element={<UsinaDetalhes key="cadastro" nova />} />
+        <Route path="/usinas/:id" element={<UsinaDetalhes key="detalhes" />} />
         <Route path="/inversores" element={<Inversores />} />
-        <Route path="/clientes" element={<Cadastros />} />
-        <Route path="/usuarios" element={<Cadastros usuarios />} />
+        <Route path="/clientes" element={<Cadastros key="clientes" />} />
+        <Route path="/usuarios" element={<Cadastros key="usuarios" usuarios />} />
         <Route path="/alarmes" element={<Alarmes />} />
         <Route path="/relatorios" element={<Relatorios />} />
         <Route path="/configuracoes" element={<Configuracoes />} />

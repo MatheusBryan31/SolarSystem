@@ -15,7 +15,7 @@ export function Configuracoes() {
   const { usuario } = useAuth(),
     staff = usuario?.role !== 'CLIENT',
     admin = usuario?.role === 'ADMIN';
-  const providers = useDados<Provider[]>(staff ? '/providers' : null),
+  const providers = useDados<Provider[]>(admin ? '/providers' : null),
     integrations = useDados<Integracao[]>(staff ? '/integrations' : null);
   const [name, setName] = useState(''),
     [provider, setProvider] = useState(''),

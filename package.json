@@ -7,7 +7,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.22.0"
+    "node": ">=26.13.1 <27"
   },
   "scripts": {
     "dev:api": "npm run start:dev -w apps/api",
@@ -20,15 +20,12 @@
     "test:e2e": "npm run test:e2e -w apps/api -- --runInBand",
     "test:web": "npm --prefix apps/web/tests test",
     "test:painel": "npm test -w apps/painel",
-    "test:sql": "node scripts/test-sql.cjs",
-    "test:ops": "node --test scripts/tests/*.test.cjs",
-    "perf:check": "node scripts/check-bundle.cjs",
+    "test:sql": "npm run build:api && node --test apps/api/test/core-integrity.test.cjs apps/api/test/plant-migration.test.cjs apps/api/test/inverter-migration.test.cjs apps/api/test/plant-details-migration.test.cjs apps/api/test/measurement-migration.test.cjs apps/api/test/alerts-reports.test.cjs",
     "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/painel",
     "lint:check": "npm run lint:check -w apps/api",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run typecheck && npm run lint:check",
-    "format": "prettier --write .",
-    "format: check": "prettier --check ."
+    "format": "prettier --write ."
   },
   "repository": {
     "type": "git",
@@ -44,6 +41,7 @@
     "effect": "3.22.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "axe-core": "4.14.1",
     "concurrently": "^10.0.7",
     "prettier": "^3.10.1"

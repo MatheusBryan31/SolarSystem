@@ -72,7 +72,7 @@ package-lock.json        # versões resolvidas dos workspaces
 
 ## Executar localmente
 
-Siga o [guia completo para Windows 10/11](docs/INSTALACAO.md) para preparar banco, variáveis e administrador. Use Node **26**, conforme `.nvmrc`, npm e PostgreSQL **17**. O mínimo declarado na raiz (`>=22.12.0`) ainda é mais permissivo que o React Router resolvido (`>=22.22.0`); não use o mínimo da raiz como garantia de compatibilidade.
+Siga o [guia completo para Windows 10/11](docs/INSTALACAO.md) para preparar banco, variáveis e administrador. Use Node **26.13.1**, conforme `.nvmrc`, npm e PostgreSQL **17**. A faixa declarada é `>=26.13.1 <27`. A validação desta revisão usou 26.13.1.
 
 Depois de configurar o ambiente e instalar as dependências, na raiz do repositório:
 
@@ -129,7 +129,7 @@ Após configurar o banco local, o `.env` e instalar as dependências, use os com
 
 `dev` mantém portas e proxy existentes (API 3333 e Vite 5173). Não inicia PostgreSQL nem executa migrations ou seeds. Se um processo encerrar, concurrently encerra o outro; `Ctrl+C` encerra ambos. A API ainda depende do banco configurado e pode sincronizar integrações ao iniciar, conforme `SYNC_INTERVAL_MIN`; os atalhos não mudam esse comportamento.
 
-`check` não faz build, não inicia serviços, não roda testes, não conecta ao banco e não aplica correções. O lint abrange somente a API; o painel participa pela checagem TypeScript. `format` e o `lint` antigo da API continuam comandos de escrita. O alias anterior `npm run "format: check"` foi preservado.
+`check` verifica formatação, TypeScript e ESLint da API. `format` e o `lint` da API são comandos de escrita. Use `npm run format:check` para verificar a formatação.
 
 Os testes HTML precisam de dependências separadas e navegador. Exemplo PowerShell com Edge já instalado:
 
@@ -142,13 +142,23 @@ Remove-Item Env:BROWSER_CHANNEL
 
 Em outros sistemas, use Chromium instalado pelo Playwright e deixe `BROWSER_CHANNEL` ausente, ou selecione canal compatível. Os scripts npm não usam atribuição de variáveis exclusiva de PowerShell; apenas o exemplo de seleção de navegador acima é específico do Windows.
 
-### Validação dos atalhos — Tarefa 05
+### Validação em 28/11/2026
 
-Em Node 24.22.3/npm 11.6.2 no Windows, passaram `build` (API e painel), `typecheck`, `lint:check`, 26 unitários, 31 E2E e seis testes HTML no Edge. Os três comandos `dev` foram verificados apenas pelas opções de ajuda, sem iniciar API ou conectar ao banco; a execução simultânea com serviços reais não foi validada.
+Em Node 26.13.1/npm 11.20.0 no Windows, passaram build da API e do painel, 193 testes unitários, 118 E2E HTTP, 11 testes SQL em PGlite, três testes React e seis testes HTML no Edge. Três E2E com PostgreSQL foram ignorados pela ausência da variável do banco descartável. Os testes React rodam em série para evitar disputa entre servidores Vite pelo cache.
 
-`check` retorna falha de formatação em `docs/DIAGNOSTICO_VALIDACAO.md` e `docs/ESTRATEGIA_FRONTEND.md`, anteriores à padronização. Esses documentos não foram reformatados automaticamente. TypeScript e ESLint foram executados separadamente e passaram. O aviso experimental de VM Modules nos E2E permanece. `.nvmrc` continua indicando Node 26; não houve execução desses atalhos em Node 26 ou Linux/macOS nesta tarefa.
+`check` verifica Prettier, TypeScript e ESLint. A formatação dos documentos históricos foi normalizada. O aviso experimental de VM Modules permanece.
+
+`npm audit` encontrou 19 vulnerabilidades moderadas na cadeia de desenvolvimento de Jest/Nest CLI, relacionadas a glob/minimatch. A solução automática sugerida inclui atualização principal do Nest CLI, pendente de avaliação de compatibilidade. `npm audit --omit=dev` retornou zero vulnerabilidades. A auditoria inicial falhou ao acessar o registro, e a nova tentativa concluiu. Nenhuma migration ou seed foi aplicada ao banco existente.
 
 ## Testes e verificações
+
+O painel declara Playwright nas próprias dependências, instaladas pelo `npm ci` da raiz. Execute `npm run test:painel` com `BROWSER_CHANNEL=msedge` ou instale Chromium com `npm exec -w apps/painel -- playwright install chromium`. O HTML mantém sua instalação separada em `apps/web/tests`.
+
+`npm run test:sql` compila a API e executa 11 testes em PGlite descartável, com dependência declarada na raiz. Os scripts `test:ops` e `perf:check` foram removidos porque suas implementações estão ausentes.
+
+Os E2E HTTP usam Prisma mockado. A suíte adicional de isolamento usa PostgreSQL quando `SOLARSYSTEM_PERMISSIONS_TEST_DATABASE_URL` aponta para `solarsystem_permissions_validation` em `127.0.0.1`. Sem essa configuração, três testes são ignorados.
+
+O logout remove o cookie do navegador. Um token copiado continua válido até expirar ou ocorrer revogação por versão da sessão. Mudanças de senha e de acesso incrementam essa versão, conferida a cada requisição protegida. O perfil e o vínculo comercial usados na autorização vêm do banco. Os contadores de limite de tentativas são locais ao processo.
 
 Após instalar dependências e gerar o Prisma Client:
 
@@ -159,7 +169,7 @@ npm run build
 npm run check
 ```
 
-Os E2E atuais exercitam HTTP, autenticação, cookies e permissões reais com Prisma mockado, sem banco, sem `.env` e sem agendador. O script habilita VM Modules para as dependências ESM do Jest; pode aparecer aviso experimental. Não certifica integração com PostgreSQL ou configuração de produção.
+Os E2E com Prisma mockado exercitam HTTP, autenticação, cookies e permissões sem banco. O script habilita VM Modules para as dependências ESM do Jest e pode emitir aviso experimental.
 
 Na validação da Tarefa 03: **31 E2E e 26 unitários aprovados**, em Node 24.22.3, além de TypeScript da API e checks dos arquivos alterados. Esses resultados não representam uma execução de todos os checks em Node 26. Veja no [guia](docs/INSTALACAO.md#testes-e-qualidade) os testes HTML e comandos de lint sem correções. O script `lint` da API inclui `--fix`; não o use para auditoria somente leitura.
 

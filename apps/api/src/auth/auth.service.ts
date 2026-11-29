@@ -5,6 +5,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { JwtPayload } from './auth.types';
 import type { LoginDto } from './login.schema';
 
+// Mantém o trabalho de bcrypt quando o e-mail não existe. O hash não pertence a uma conta.
+const HASH_SEM_USUARIO = '$2b$12$o6zrVrpqLC7fR/RXO2m1jO1hZSfAFyyPLN.HnUQZCbPDlkO5CUZsO';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -25,7 +28,7 @@ export class AuthService {
         sessionVersion: true,
       },
     });
-    const senhaCorreta = usuario ? await compare(senha, usuario.passwordHash) : false;
+    const senhaCorreta = await compare(senha, usuario?.passwordHash ?? HASH_SEM_USUARIO);
 
     // Mesma mensagem para "e-mail não existe" e "senha errada": não revelamos qual dos dois
     if (!usuario || !senhaCorreta || !usuario.active) {

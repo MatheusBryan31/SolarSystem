@@ -49,28 +49,28 @@ Há testes de navegador em `apps/web/tests/frontend.test.cjs`, com casos de logi
 
 “Local” significa funcional no navegador, não integrado à API. “Ausente” indica falta de implementação, mesmo que exista texto de planejamento. “Parcial” não conta como paridade.
 
-| Área/funcionalidade | React atual | HTML atual | Lacuna e destino proposto |
-| --- | --- | --- | --- |
-| Login e sessão real | Disponível: login, `/me`, cookie, tratamento de 401 e logout | Ausente: entrada demonstrativa | Manter autenticação React/API como está; não transportar bypass do legado |
-| Mostrar/ocultar senha | Disponível | Disponível | Preservar acessibilidade e teclado |
-| Lembrar e-mail | Ausente | Preferência local, sem senha | Portar somente após aprovação; nunca transportar senha/token |
-| Recuperação de senha | Ausente | Aviso demonstrativo | Fluxo real ausente em ambos; manter indicação honesta se reapresentado |
-| Criar conta | Ausente | Modal demonstrativo, sem persistência/envio | Decidir se preservar protótipo no React; cadastro real não está autorizado |
-| Visão geral | Disponível com API, atualização periódica e agregação limitada a 100 itens | Indicadores locais, gráficos/produção ilustrativos e mapa esquemático | Portar funções úteis sem apresentar simulação como leitura real; tratar paginação, nulos e leituras antigas |
-| Listagem/pesquisa de usinas | Somente ranking/resumo, sem página própria | Local: lista, busca por nome/série e filtros por status/tipo/UF | Criar página React; listagem API já existe, mas não cobre todos os filtros do legado |
-| Detalhes de usina | Ausente | Disponível, abas e dados locais | API possui consulta por ID; campos/equipamentos legados não cabem integralmente no contrato atual |
-| Cadastro/edição manual de usinas | Ausente | Local: formulário, validações, cliente/endereço e primeiro inversor | Não existe contrato API equivalente; preservar legado até decisão sobre modo local e modelo remoto |
-| Inversores | Ausente | Local: adicionar, editar, remover, rejeitar séries duplicadas | Ausente na API como recurso/modelo independente; não substituir equipamentos por contagens |
-| Alarmes | Consulta resumida e contador; sem página nem ação de reconhecimento | Lista, filtros, detalhes e alteração local de status | Criar página; API oferece reconhecimento, não alteração arbitrária igual ao legado |
-| Relatórios | Ausente como tela | Filtros, indicadores, gráficos de capacidade/alarmes; energia ilustrativa | Portar filtros e relatórios disponíveis; histórico real não existe no modelo atual |
-| Exportação CSV | Ausente | Exporta resumo das usinas filtradas | Portar exportação segura; CSV atual não serve de backup integral |
-| Backup/restauração integral | Ausente | Não há exportador/importador completo; restauração adiciona exemplos | Projetar JSON versionado com conferência e consentimento; não executar agora |
-| Configurações | Ausente | Informativa e restauração aditiva de exemplos | Migrar funções locais necessárias; não confundir textos com configuração funcional |
-| Navegação | Router/layout compartilhado, somente início | Sete telas internas, menu responsivo e busca global | Expandir rotas e links sem quebrar acesso ao legado |
-| Perfil de usuário | Nome/papel reais no layout; modal ausente | Modal fixo em todas as telas internas | Recriar modal com `useAuth`, sem inventar dados nem editar autenticação |
-| Sair | Chamada real `/auth/logout` e limpeza do contexto | Retorno ao login demonstrativo em todas as telas internas | Preservar distinção; nunca usar navegação HTML como logout de sessão real |
-| Integrações de fabricantes | Sem tela; dados via API | Textos de planejamento | Só provedor DEMO implementado na API; demais integrações ausentes |
-| Histórico temporal real e notificações por e-mail | Ausentes | Simulações/textos de planejamento | Ausentes no escopo atual; trabalhos separados, mediante aprovação |
+| Área/funcionalidade                               | React atual                                                                | HTML atual                                                                | Lacuna e destino proposto                                                                                   |
+| ------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Login e sessão real                               | Disponível: login, `/me`, cookie, tratamento de 401 e logout               | Ausente: entrada demonstrativa                                            | Manter autenticação React/API como está; não transportar bypass do legado                                   |
+| Mostrar/ocultar senha                             | Disponível                                                                 | Disponível                                                                | Preservar acessibilidade e teclado                                                                          |
+| Lembrar e-mail                                    | Ausente                                                                    | Preferência local, sem senha                                              | Portar somente após aprovação; nunca transportar senha/token                                                |
+| Recuperação de senha                              | Ausente                                                                    | Aviso demonstrativo                                                       | Fluxo real ausente em ambos; manter indicação honesta se reapresentado                                      |
+| Criar conta                                       | Ausente                                                                    | Modal demonstrativo, sem persistência/envio                               | Decidir se preservar protótipo no React; cadastro real não está autorizado                                  |
+| Visão geral                                       | Disponível com API, atualização periódica e agregação limitada a 100 itens | Indicadores locais, gráficos/produção ilustrativos e mapa esquemático     | Portar funções úteis sem apresentar simulação como leitura real; tratar paginação, nulos e leituras antigas |
+| Listagem/pesquisa de usinas                       | Somente ranking/resumo, sem página própria                                 | Local: lista, busca por nome/série e filtros por status/tipo/UF           | Criar página React; listagem API já existe, mas não cobre todos os filtros do legado                        |
+| Detalhes de usina                                 | Ausente                                                                    | Disponível, abas e dados locais                                           | API possui consulta por ID; campos/equipamentos legados não cabem integralmente no contrato atual           |
+| Cadastro/edição manual de usinas                  | Ausente                                                                    | Local: formulário, validações, cliente/endereço e primeiro inversor       | Não existe contrato API equivalente; preservar legado até decisão sobre modo local e modelo remoto          |
+| Inversores                                        | Ausente                                                                    | Local: adicionar, editar, remover, rejeitar séries duplicadas             | Ausente na API como recurso/modelo independente; não substituir equipamentos por contagens                  |
+| Alarmes                                           | Consulta resumida e contador; sem página nem ação de reconhecimento        | Lista, filtros, detalhes e alteração local de status                      | Criar página; API oferece reconhecimento, não alteração arbitrária igual ao legado                          |
+| Relatórios                                        | Ausente como tela                                                          | Filtros, indicadores, gráficos de capacidade/alarmes; energia ilustrativa | Portar filtros e relatórios disponíveis; histórico real não existe no modelo atual                          |
+| Exportação CSV                                    | Ausente                                                                    | Exporta resumo das usinas filtradas                                       | Portar exportação segura; CSV atual não serve de backup integral                                            |
+| Backup/restauração integral                       | Ausente                                                                    | Não há exportador/importador completo; restauração adiciona exemplos      | Projetar JSON versionado com conferência e consentimento; não executar agora                                |
+| Configurações                                     | Ausente                                                                    | Informativa e restauração aditiva de exemplos                             | Migrar funções locais necessárias; não confundir textos com configuração funcional                          |
+| Navegação                                         | Router/layout compartilhado, somente início                                | Sete telas internas, menu responsivo e busca global                       | Expandir rotas e links sem quebrar acesso ao legado                                                         |
+| Perfil de usuário                                 | Nome/papel reais no layout; modal ausente                                  | Modal fixo em todas as telas internas                                     | Recriar modal com `useAuth`, sem inventar dados nem editar autenticação                                     |
+| Sair                                              | Chamada real `/auth/logout` e limpeza do contexto                          | Retorno ao login demonstrativo em todas as telas internas                 | Preservar distinção; nunca usar navegação HTML como logout de sessão real                                   |
+| Integrações de fabricantes                        | Sem tela; dados via API                                                    | Textos de planejamento                                                    | Só provedor DEMO implementado na API; demais integrações ausentes                                           |
+| Histórico temporal real e notificações por e-mail | Ausentes                                                                   | Simulações/textos de planejamento                                         | Ausentes no escopo atual; trabalhos separados, mediante aprovação                                           |
 
 ### 3.1. Contratos existentes que delimitam a transição
 
@@ -89,13 +89,13 @@ Fontes: `apps/api/src/{auth,plants,alerts,clients,users,integrations,providers}`
 
 Não foram lidos perfis do navegador nem registros pessoais reais. O inventário abaixo deriva do código; quantidade, origem e qualidade dos cadastros reais ainda precisam ser verificadas pelo usuário no navegador que os contém.
 
-| Fonte | Conteúdo | Tratamento proposto |
-| --- | --- | --- |
-| `localStorage['solaris.plants.v1']` | Array de usinas, inversores e alarmes aninhados, inclusive campos adicionais de versões antigas | Backup integral bruto e JSON versionado; conservar IDs, relações e propriedades desconhecidas |
-| `localStorage['solarsystem.rememberedEmail']` | Preferência opcional de e-mail | Preservar origem antiga; transferência opcional e consentida, sem valor de autenticação |
-| Exemplos em `plant-store.js` | Três usinas usadas quando a chave não existe | Separar fallback em memória de cadastro persistido; ausência de chave não é evidência de perda |
-| Dados da API/PostgreSQL | Usuários, clientes, integrações, usinas e alertas | Continuar sob os contratos e permissões atuais; não sobrescrever com dados locais |
-| Cadastro visual/senha de login | Dados transitórios descartados pelo protótipo | Não exportar, armazenar nem converter em usuários/sessões |
+| Fonte                                         | Conteúdo                                                                                        | Tratamento proposto                                                                            |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `localStorage['solaris.plants.v1']`           | Array de usinas, inversores e alarmes aninhados, inclusive campos adicionais de versões antigas | Backup integral bruto e JSON versionado; conservar IDs, relações e propriedades desconhecidas  |
+| `localStorage['solarsystem.rememberedEmail']` | Preferência opcional de e-mail                                                                  | Preservar origem antiga; transferência opcional e consentida, sem valor de autenticação        |
+| Exemplos em `plant-store.js`                  | Três usinas usadas quando a chave não existe                                                    | Separar fallback em memória de cadastro persistido; ausência de chave não é evidência de perda |
+| Dados da API/PostgreSQL                       | Usuários, clientes, integrações, usinas e alertas                                               | Continuar sob os contratos e permissões atuais; não sobrescrever com dados locais              |
+| Cadastro visual/senha de login                | Dados transitórios descartados pelo protótipo                                                   | Não exportar, armazenar nem converter em usuários/sessões                                      |
 
 `localStorage` depende de esquema, hostname e porta, além do perfil do navegador. `localhost` e `127.0.0.1`, HTTP e HTTPS ou portas distintas não compartilham os dados. Caminho de página não separa localStorage dentro da mesma origem. Mover a aplicação não transporta automaticamente os registros. A mesma origem também não faria o React consumi-los: hoje ele só usa API para dados de negócio.
 
@@ -103,16 +103,16 @@ O store diferencia chave inexistente (exemplos em memória) de lista vazia `[]` 
 
 ### 4.2. Mapeamento preliminar, sem conversão automática
 
-| Legado | Destino possível | Restrição/decisão |
-| --- | --- | --- |
-| `id` | `legacyId` em metadados de migração | IDs antigos como `plant-1` não são UUIDs; não reutilizar cegamente em endpoints com `ParseUUIDPipe` |
-| `name`, `city`, `state`, `capacity` | `name`, `city`, `state`, `capacityKwp` | Conferir unidade, valores vazios e procedência; dados sincronizados podem sobrescrever nome/capacidade |
-| `client`, `email` | Candidato a vínculo com `Client` | Nomes/e-mails não são identificação única segura; não criar/fundir clientes automaticamente |
-| `type`, `tilt`, `nominal`, `startDate`, `notes`, `cep`, `street`, `number`, `complement` | Modelo local de compatibilidade ou extensão futura aprovada | Sem destino completo no contrato remoto atual; manter no backup e na fonte local |
-| `inverters[]`: ID, marca, modelo, série, status | Entidades locais preservadas; recurso remoto a definir | Sem modelo/endpoint equivalente; validar séries normalizadas e preservar IDs/associação com usina |
-| `alarms[]`: ID, título, descrição, data, severidade, status | Histórico local arquivado; mapeamento futuro revisado | Datas como “Hoje, 13:47” não são instantes recuperáveis; não inventar fuso/data nem converter severidades sem regra |
-| Status local derivado dos inversores | Enum remoto apenas quando semanticamente válido | `Online`, `Atenção`, `Offline`, `Sem dados` não bastam para derivar `FAULT` ou estado remoto autenticado |
-| Campos extras, inclusive `brand/model/serial` antigos no nível da usina | Metadados legados íntegros | Preservar sem apagar ou tratar como equipamento adicional por suposição |
+| Legado                                                                                   | Destino possível                                            | Restrição/decisão                                                                                                   |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                                     | `legacyId` em metadados de migração                         | IDs antigos como `plant-1` não são UUIDs; não reutilizar cegamente em endpoints com `ParseUUIDPipe`                 |
+| `name`, `city`, `state`, `capacity`                                                      | `name`, `city`, `state`, `capacityKwp`                      | Conferir unidade, valores vazios e procedência; dados sincronizados podem sobrescrever nome/capacidade              |
+| `client`, `email`                                                                        | Candidato a vínculo com `Client`                            | Nomes/e-mails não são identificação única segura; não criar/fundir clientes automaticamente                         |
+| `type`, `tilt`, `nominal`, `startDate`, `notes`, `cep`, `street`, `number`, `complement` | Modelo local de compatibilidade ou extensão futura aprovada | Sem destino completo no contrato remoto atual; manter no backup e na fonte local                                    |
+| `inverters[]`: ID, marca, modelo, série, status                                          | Entidades locais preservadas; recurso remoto a definir      | Sem modelo/endpoint equivalente; validar séries normalizadas e preservar IDs/associação com usina                   |
+| `alarms[]`: ID, título, descrição, data, severidade, status                              | Histórico local arquivado; mapeamento futuro revisado       | Datas como “Hoje, 13:47” não são instantes recuperáveis; não inventar fuso/data nem converter severidades sem regra |
+| Status local derivado dos inversores                                                     | Enum remoto apenas quando semanticamente válido             | `Online`, `Atenção`, `Offline`, `Sem dados` não bastam para derivar `FAULT` ou estado remoto autenticado            |
+| Campos extras, inclusive `brand/model/serial` antigos no nível da usina                  | Metadados legados íntegros                                  | Preservar sem apagar ou tratar como equipamento adicional por suposição                                             |
 
 ### 4.3. Processo proposto para preservação e transferência futura
 
@@ -162,15 +162,15 @@ apps/painel/src/
 
 ## 6. Transição gradual e pontos de controle
 
-| Etapa | Trabalho futuro | Critério para avançar |
-| --- | --- | --- |
-| 0 — Aprovação | Revisar este diagnóstico, escopo de paridade, fonte de dados e identidade visual | Decisões do capítulo 8 aprovadas; nenhuma migração nesta tarefa |
-| 1 — Inventário e proteção | Levantar origens/dados reais e disponibilizar backup completo, prévia e ensaio isolado | Arquivos completos conferidos; casos vazio/inválido e conflitos tratados |
-| 2 — Paridade de leitura | Expandir navegação, lista/detalhes, perfil, alarmes, relatórios possíveis e configurações; completar paginação e estados | Todas as leituras e filtros acordados funcionam; dados reais e ilustrativos identificados |
-| 3 — Paridade de escrita | Implementar fluxos de usina/inversor e preservação de alarmes conforme destino aprovado | Nenhuma função local perdida; sem sobrescrever campos do provedor nem alterar contrato sem autorização |
-| 4 — Piloto e conciliação | Transferência explícita apenas de dados autorizados e validados; aceite por usuário/perfil | Paridade de campos/contagens, idempotência, permissões e retorno ao legado demonstrados |
-| 5 — Interface padrão | Atualizar entrada/documentação/hosting para React | Aceite formal e critérios do capítulo 7 satisfeitos; plano de retorno ensaiado |
-| 6 — Descontinuação de uso | Retirar dependência operacional do HTML | Aprovação específica; conservar arquivos/backup. Esta estratégia não autoriza exclusão de `apps/web` |
+| Etapa                     | Trabalho futuro                                                                                                          | Critério para avançar                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| 0 — Aprovação             | Revisar este diagnóstico, escopo de paridade, fonte de dados e identidade visual                                         | Decisões do capítulo 8 aprovadas; nenhuma migração nesta tarefa                                        |
+| 1 — Inventário e proteção | Levantar origens/dados reais e disponibilizar backup completo, prévia e ensaio isolado                                   | Arquivos completos conferidos; casos vazio/inválido e conflitos tratados                               |
+| 2 — Paridade de leitura   | Expandir navegação, lista/detalhes, perfil, alarmes, relatórios possíveis e configurações; completar paginação e estados | Todas as leituras e filtros acordados funcionam; dados reais e ilustrativos identificados              |
+| 3 — Paridade de escrita   | Implementar fluxos de usina/inversor e preservação de alarmes conforme destino aprovado                                  | Nenhuma função local perdida; sem sobrescrever campos do provedor nem alterar contrato sem autorização |
+| 4 — Piloto e conciliação  | Transferência explícita apenas de dados autorizados e validados; aceite por usuário/perfil                               | Paridade de campos/contagens, idempotência, permissões e retorno ao legado demonstrados                |
+| 5 — Interface padrão      | Atualizar entrada/documentação/hosting para React                                                                        | Aceite formal e critérios do capítulo 7 satisfeitos; plano de retorno ensaiado                         |
+| 6 — Descontinuação de uso | Retirar dependência operacional do HTML                                                                                  | Aprovação específica; conservar arquivos/backup. Esta estratégia não autoriza exclusão de `apps/web`   |
 
 Durante coexistência, informar claramente em qual interface/fonte se está trabalhando. Preferir transferência por grupos com um único local de escrita por conjunto após aceite. A política para novas alterações no legado deve ser combinada antes de iniciar o piloto; não bloquear usuários ou tornar dados somente leitura nesta tarefa.
 
@@ -191,18 +191,18 @@ Durante coexistência, informar claramente em qual interface/fonte se está trab
 
 ## 8. Riscos e decisões que precisam de aprovação
 
-| Decisão/risco | Recomendação | Aprovação necessária |
-| --- | --- | --- |
-| Interface principal | React como destino; HTML mantido durante paridade | Aprovar plano e sequência antes da Tarefa 02; não trocar entrada agora |
-| Cadastros manuais sem API equivalente | Manter acesso ao legado; escolher camada local compatível ou projeto de contrato remoto separado | Escolher destino e definir quem pode gravar/importar; alterações de API exigem autorização própria |
-| Equipamentos e campos sem modelo remoto | Preservação integral antes de qualquer adaptação | Definir modelo futuro e política para campos que não cabem no banco atual |
-| Titularidade e duplicidades | Revisão explícita de cliente/conta e proveniência | Aprovar correspondências, regras de conflito e autorização de importação, não inferir pelo perfil Técnico |
-| Layout/login e cadastro demonstrativo | Usar o visual aprovado como referência; preservar sessão real React | Aprovar quais funções visuais/preferências portar e quais permanecem apenas no protótipo; nenhuma conta real nova neste plano |
-| Histórico, mapas, telemetria e fabricantes | Separar ilustração de produção; não prometer integrações ainda ausentes | Definir quais simulações preservar e escopo futuro dos dados reais |
-| Duas interfaces gravando | Um local de escrita por conjunto depois do aceite, com conciliação prevista | Aprovar janela do piloto, responsáveis, retenção de backups e procedimento de retorno |
-| Origem, proxy e rotas SPA | Planejar endereço padrão após proteção dos dados locais | Aprovar URL/hosting e atualização de links/documentação; nada publicado agora |
-| Limites do dashboard e falha de logout | Registrar como pendências de confiabilidade | Autorizar correções em tarefas próprias, sem reescrever autenticação nesta tarefa |
-| Dados pessoais nos arquivos exportados | Backup controlado pelo usuário, sem upload automático | Definir responsáveis, local seguro e retenção; não registrar conteúdo pessoal em logs/documentação |
+| Decisão/risco                              | Recomendação                                                                                     | Aprovação necessária                                                                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Interface principal                        | React como destino; HTML mantido durante paridade                                                | Aprovar plano e sequência antes da Tarefa 02; não trocar entrada agora                                                        |
+| Cadastros manuais sem API equivalente      | Manter acesso ao legado; escolher camada local compatível ou projeto de contrato remoto separado | Escolher destino e definir quem pode gravar/importar; alterações de API exigem autorização própria                            |
+| Equipamentos e campos sem modelo remoto    | Preservação integral antes de qualquer adaptação                                                 | Definir modelo futuro e política para campos que não cabem no banco atual                                                     |
+| Titularidade e duplicidades                | Revisão explícita de cliente/conta e proveniência                                                | Aprovar correspondências, regras de conflito e autorização de importação, não inferir pelo perfil Técnico                     |
+| Layout/login e cadastro demonstrativo      | Usar o visual aprovado como referência; preservar sessão real React                              | Aprovar quais funções visuais/preferências portar e quais permanecem apenas no protótipo; nenhuma conta real nova neste plano |
+| Histórico, mapas, telemetria e fabricantes | Separar ilustração de produção; não prometer integrações ainda ausentes                          | Definir quais simulações preservar e escopo futuro dos dados reais                                                            |
+| Duas interfaces gravando                   | Um local de escrita por conjunto depois do aceite, com conciliação prevista                      | Aprovar janela do piloto, responsáveis, retenção de backups e procedimento de retorno                                         |
+| Origem, proxy e rotas SPA                  | Planejar endereço padrão após proteção dos dados locais                                          | Aprovar URL/hosting e atualização de links/documentação; nada publicado agora                                                 |
+| Limites do dashboard e falha de logout     | Registrar como pendências de confiabilidade                                                      | Autorizar correções em tarefas próprias, sem reescrever autenticação nesta tarefa                                             |
+| Dados pessoais nos arquivos exportados     | Backup controlado pelo usuário, sem upload automático                                            | Definir responsáveis, local seguro e retenção; não registrar conteúdo pessoal em logs/documentação                            |
 
 ## 9. Evidências e validação desta tarefa
 

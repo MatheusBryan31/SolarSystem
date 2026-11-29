@@ -170,7 +170,8 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
   }
 
   it('retorna headers defensivos sem revelar Express', async () => {
-    const response = await request(app.getHttpServer()).get('/api/health')
+    const response = await request(app.getHttpServer())
+      .get('/api/health')
       .expect('X-Content-Type-Options', 'nosniff')
       .expect('X-Frame-Options', 'DENY')
       .expect('Referrer-Policy', 'no-referrer');

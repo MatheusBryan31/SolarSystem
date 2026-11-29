@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Paginacao } from '../componentes/Dados';
+import { Estado, Paginacao, useDados } from '../componentes/Dados';
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
 import type { Descoberta, Integracao, Pagina, Usina } from '../tipos';
@@ -45,7 +45,8 @@ export function Usinas() {
     [total, setTotal] = useState(0),
     [loading, setLoading] = useState(true);
   const generation = useRef(0);
-  const [integracoes, setIntegracoes] = useState<Integracao[]>([]);
+  const dadosIntegracoes = useDados<Integracao[]>(staff ? '/integrations' : null);
+  const integracoes = dadosIntegracoes.data ?? [];
   const [integrationId, setIntegrationId] = useState('');
   const [descobertas, setDescobertas] = useState<Descoberta[]>([]);
   const [destinos, setDestinos] = useState<Record<string, string>>({});
@@ -59,17 +60,13 @@ export function Usinas() {
     const current = ++generation.current;
     setLoading(true);
     try {
-      const [plants, integrations] = await Promise.all([
-        api<Pagina<Usina>>(
-          `/plants?pagina=${pagina}&porPagina=20&busca=${encodeURIComponent(busca)}${status ? `&status=${status}` : ''}`,
-        ),
-        staff ? api<Integracao[]>('/integrations') : Promise.resolve([]),
-      ]);
+      const plants = await api<Pagina<Usina>>(
+        `/plants?pagina=${pagina}&porPagina=20&busca=${encodeURIComponent(busca)}${status ? `&status=${status}` : ''}`,
+      );
       if (current !== generation.current) return;
       setUsinas(plants.itens);
       setTotal(plants.total);
       setErro('');
-      setIntegracoes(integrations);
     } catch (error) {
       if (current === generation.current) throw error;
     } finally {
@@ -107,6 +104,7 @@ export function Usinas() {
       setEditor(null);
       setHistorico(null);
       await carregar();
+      dadosIntegracoes.reload();
       if (integrationId)
         setDescobertas(await listarTudo<Descoberta>(`/integrations/${integrationId}/discoveries`));
       setAviso(sucesso);
@@ -399,6 +397,7 @@ export function Usinas() {
       {staff && (
         <section className="cartao">
           <h2>Descobertas de integração</h2>
+          <Estado {...dadosIntegracoes} />
           <p className="sutil">
             Revise a identidade e o cadastro antes de importar ou vincular. Nomes iguais não comprovam que são
             a mesma usina.

@@ -6,7 +6,7 @@ Guia para ambiente **local de desenvolvimento**, usando PowerShell na raiz do re
 
 | Ferramenta | Versão/configuração                                                      |
 | ---------- | ------------------------------------------------------------------------ |
-| Node.js    | **26**, conforme `.nvmrc`; instalar com npm                              |
+| Node.js    | **26.13.1**, conforme `.nvmrc`; instalar com npm                         |
 | npm        | Versão fornecida com o Node 26; lockfile raiz v3                         |
 | Git        | Cliente Git para Windows                                                 |
 | PostgreSQL | **17**, com SQL Shell (`psql`) ou pgAdmin                                |
@@ -24,7 +24,7 @@ npm --version
 git --version
 ```
 
-Não instale uma versão antiga apenas porque o manifesto raiz aceita `>=22.12.0`: o Router resolvido exige `>=22.22.0`. A versão de referência do projeto é a 26. A validação anterior dos testes da API usou Node 24.22.3 e npm 11.6.2; isso não substitui validar seu ambiente Node 26.
+A raiz exige Node `>=26.13.1 <27`. A referência em `.nvmrc` é 26.13.1. `npm ci` na raiz inclui Playwright para o painel e PGlite para os testes SQL.
 
 Se `npm.ps1` for bloqueado pela política do PowerShell, use `npm.cmd` nos comandos abaixo; não é necessário desativar a política do sistema. Se `psql` não estiver no PATH, abra o SQL Shell pelo menu Iniciar ou use o caminho da instalação, por exemplo:
 
@@ -346,3 +346,13 @@ Os dados ficam em `solaris.plants.v1`; a preferência de e-mail em `solarsystem.
 - [Auditoria histórica da Tarefa 02](DIAGNOSTICO_VALIDACAO.md).
 
 Os exemplos foram conferidos contra os scripts e configurações do checkout. Não foi executada uma instalação completa de Windows/PostgreSQL, migrations, seed ou publicação durante a Tarefa 04.
+
+## Revisão de 28/11/2026
+
+O cadastro oficial usa `/usinas/cadastro`. Os formulários validam coordenadas em par, latitude entre -90 e 90, longitude entre -180 e 180, CEP, limites de texto e início da operação até a data UTC atual. Datas da API são apresentadas no formato de calendário. A API valida os dados e as permissões.
+
+Clientes, usuários, cadastro e detalhes usam estado independente ao alternar entre essas telas. A listagem de usinas carrega integrações ao entrar e após operações. Buscas e paginação consultam somente as usinas.
+
+Execute `npm run test:painel` com Edge selecionado em `BROWSER_CHANNEL` ou Chromium instalado pelo Playwright. `npm run test:sql` compila a API e usa PGlite descartável, instalado pela raiz. Os scripts `test:ops` e `perf:check` foram removidos por ausência de implementação.
+
+A sessão usa cookie HttpOnly, SameSite=Strict, Path=/api e Secure em produção. Logout remove o cookie local. A revogação no servidor usa `sessionVersion` para mudanças de senha e de acesso. Os contadores de limite de tentativas são locais ao processo. Login de e-mail inexistente também executa bcrypt com hash auxiliar de custo 12.
