@@ -19,6 +19,7 @@ import type { UsuarioAutenticado } from '../auth/auth.types';
 import { contextoDaRequisicao } from '../common/request-context';
 import { snapshot, snapshotSchema } from '../plants/plant-domain';
 import { CredentialEncryption } from './credential-encryption';
+import { DemoPlantsService } from './demo-plants.service';
 import { transacaoComAuditoria } from '../common/audit-transaction';
 
 const ERRO_COLETA = 'Falha na coleta da plataforma';
@@ -49,6 +50,7 @@ export class IntegrationsService {
     private readonly alerts: AlertsService,
     private readonly catalog: PlantCatalogService,
     private readonly criptografia: CredentialEncryption,
+    private readonly demoPlants: DemoPlantsService,
   ) {}
 
   async listar() {
@@ -95,9 +97,13 @@ export class IntegrationsService {
 
     // ETAPA 1: falar com a plataforma e gravar. Só ESTA parte é "falha de sincronização".
     let snapshots: ReturnType<typeof snapshot>[];
+    let usinasManuais = false; // integração interna que alimenta usinas cadastradas à mão
     try {
       const credenciais = this.criptografia.decifrar(integracao.credentials, id, integracao.provider);
-      const usinas = await this.registry.obter(integracao.provider).listarUsinas(credenciais, agora);
+      usinasManuais = this.demoPlants.ehModoManual(credenciais);
+      const usinas = usinasManuais
+        ? await this.demoPlants.lerUsinas(id, agora)
+        : await this.registry.obter(integracao.provider).listarUsinas(credenciais, agora);
       snapshots = usinas.map((value) => snapshot(value, agora));
     } catch {
       // Registra a falha para aparecer na tela e abre um alerta SYNC_FAILED
@@ -143,6 +149,8 @@ export class IntegrationsService {
         else if (result === 'pending') pending++;
         else if (result === 'reserved') reserved++;
       }
+      // Completa os intervalos de 15 minutos (energia por período) das usinas de demonstração.
+      if (usinasManuais) await this.demoPlants.completarPeriodos(tx, id, agora);
       await tx.integration.update({
         where: { id },
         data: { lastSyncAt: agora, lastError: null, revision: { increment: 1 } },

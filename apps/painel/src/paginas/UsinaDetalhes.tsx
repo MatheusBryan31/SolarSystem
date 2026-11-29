@@ -1,4 +1,5 @@
 import { Carregamento, useOperacao } from '../componentes/Carregamento';
+import { useConfirmacao } from '../componentes/Confirmacao';
 import { Feedback, Estado, mensagem, rotulo, Titulo, UFS, useDados } from '../componentes/Dados';
 
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
@@ -52,6 +53,8 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
       local.state?.usinaCriada ? 'Usina cadastrada. Você pode revisar os dados abaixo.' : '',
     );
   const staff = usuario?.role !== 'CLIENT';
+  const admin = usuario?.role === 'ADMIN';
+  const { pedir, dialogo } = useConfirmacao();
   const alterado = Object.keys(values).some((key) => values[key] !== original[key]);
   const limites: Record<string, InputHTMLAttributes<HTMLInputElement>> = {
     name: { minLength: 2, maxLength: 160 },
@@ -99,6 +102,24 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
       active = false;
     };
   }, [staff]);
+  // Vincula a usina a uma fonte simulada e gera 30 dias de histórico + leituras atuais.
+  async function gerarDemonstracao() {
+    if (!result.data || !iniciar('Gerando dados de demonstração...')) return;
+    setErro('');
+    setAviso('');
+    try {
+      await api(`/plants/${result.data.id}/demo`, {
+        metodo: 'POST',
+        corpo: { revision: result.data.revision },
+      });
+      setAviso('Dados de demonstração gerados: 30 dias de histórico e leituras atuais.');
+      result.reload();
+    } catch (e) {
+      setErro(mensagem(e));
+    } finally {
+      finalizar();
+    }
+  }
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (busy || !staff) return;
@@ -392,6 +413,47 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
           </p>
         </section>
       )}
+      {!nova && admin && result.data && !result.data.integrationId && (
+        <section className="cartao">
+          <h2>Dados de demonstração</h2>
+          <p>
+            Gera leituras simuladas para esta usina, sem depender de uma plataforma de fabricante: os últimos
+            30 dias de histórico e novas leituras a cada sincronização, usando a potência instalada da usina.
+          </p>
+          <p className="aviso-simulacao">Todos os dados ficam marcados como simulados.</p>
+          {!result.data.capacityKwp && (
+            <p className="sutil">
+              Informe e salve a potência instalada (kWp) da usina para gerar dados de demonstração.
+            </p>
+          )}
+          {alterado && <p className="sutil">Salve ou desfaça as alterações pendentes antes de continuar.</p>}
+          <button
+            type="button"
+            disabled={busy || alterado || !result.data.capacityKwp}
+            onClick={() =>
+              pedir({
+                titulo: 'Gerar dados de demonstração?',
+                mensagem: (
+                  <>
+                    <p>
+                      Gerar dados simulados para <strong>{result.data?.name}</strong> com{' '}
+                      {result.data?.capacityKwp} kWp de potência instalada?
+                    </p>
+                    <p>
+                      Serão criadas leituras dos últimos 30 dias e a usina passará a receber novas leituras a
+                      cada sincronização. Para parar, use Desvincular na lista de usinas.
+                    </p>
+                  </>
+                ),
+                rotulo: 'Confirmar geração',
+                acao: () => void gerarDemonstracao(),
+              })
+            }
+          >
+            Gerar dados de demonstração
+          </button>
+        </section>
+      )}
       {nova && staff && mostrarNovoCliente && (
         <dialog
           ref={novoCliente}
@@ -473,6 +535,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
           </dialog>
         </section>
       )}
+      {dialogo}
     </div>
   );
 }

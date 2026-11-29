@@ -442,3 +442,107 @@ test('React: exclui integração em modal, mostra erro da API e oferece exclusã
   assert.deepEqual(exclusoes, ['ativa', 'ativa']);
   assert.deepEqual(errors, []);
 });
+
+test('React: gera dados de demonstração em usina manual (só ADMIN), com confirmação e revisão', async (t) => {
+  const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
+  const server = await createServer({
+    root: path.resolve(__dirname, '..'),
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
+  });
+  await server.listen();
+  t.after(() => server.close());
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('dialog', (dialog) => {
+    errors.push(`diálogo nativo inesperado: ${dialog.message()}`);
+    void dialog.dismiss();
+  });
+  let role = 'ADMIN';
+  let falhar = true;
+  const chamadas = [];
+  const usina = {
+    id: 'plant',
+    name: 'Usina manual',
+    origin: 'MANUAL',
+    revision: 3,
+    capacityKwp: 20,
+    integrationId: null,
+    externalId: null,
+    clientId: 'c1',
+    client: { id: 'c1', name: 'Cliente' },
+    monitoring: 'UNLINKED',
+    lastDataAt: null,
+    metadataSources: { name: 'MANUAL', capacityKwp: 'MANUAL', city: 'UNSET', state: 'UNSET' },
+  };
+  const envelope = (itens) => ({ itens, total: itens.length, pagina: 1, porPagina: 100 });
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    let data;
+    let status = 200;
+    if (pathname === '/api/auth/me') data = { id: 'u', nome: 'Usuário teste', email: 'u@example.test', role };
+    else if (pathname === '/api/alerts') data = envelope([]);
+    else if (pathname === '/api/clients') data = envelope([{ id: 'c1', name: 'Cliente' }]);
+    else if (pathname === '/api/plants/plant' && method === 'GET') data = usina;
+    else if (pathname === '/api/plants/plant/demo' && method === 'POST') {
+      chamadas.push(route.request().postDataJSON());
+      if (falhar) {
+        falhar = false;
+        status = 409;
+        data = { message: 'A integração de demonstração está pausada.' };
+      } else {
+        Object.assign(usina, {
+          integrationId: 'demo',
+          monitoring: 'ACTIVE',
+          revision: 5,
+          integration: { id: 'demo', name: 'Demonstração (usinas manuais)', provider: 'DEMO' },
+        });
+        data = { integrationId: 'demo', leituras: 1400 };
+      }
+    } else throw new Error(`Chamada inesperada: ${method} ${pathname}`);
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  const port = server.httpServer.address().port;
+  const url = `http://127.0.0.1:${port}/usinas/plant`;
+
+  // OPERATOR não vê a opção.
+  role = 'OPERATOR';
+  await page.goto(url);
+  await page.getByRole('heading', { name: 'Usina manual', exact: true }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Dados de demonstração' }).count(), 0);
+
+  // ADMIN vê, cancela sem efeito, enfrenta um erro e depois conclui.
+  role = 'ADMIN';
+  await page.goto(url);
+  const botao = page.getByRole('button', { name: 'Gerar dados de demonstração', exact: true });
+  await botao.waitFor();
+  await botao.click();
+  let dialogo = page.getByRole('dialog', { name: 'Gerar dados de demonstração?' });
+  await dialogo.getByText(/20 kWp/).waitFor();
+  await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await dialogo.waitFor({ state: 'detached' });
+  assert.deepEqual(chamadas, []);
+
+  await botao.click();
+  await page
+    .getByRole('dialog', { name: 'Gerar dados de demonstração?' })
+    .getByRole('button', { name: 'Confirmar geração', exact: true })
+    .click();
+  await page.getByRole('alert').filter({ hasText: 'A integração de demonstração está pausada.' }).waitFor();
+  assert.deepEqual(chamadas, [{ revision: 3 }]);
+
+  await botao.click();
+  await page
+    .getByRole('dialog', { name: 'Gerar dados de demonstração?' })
+    .getByRole('button', { name: 'Confirmar geração', exact: true })
+    .click();
+  await page.getByRole('status').filter({ hasText: 'Dados de demonstração gerados' }).waitFor();
+  assert.deepEqual(chamadas, [{ revision: 3 }, { revision: 3 }]);
+  // Com a fonte ativa, a seção desaparece.
+  await page.getByRole('heading', { name: 'Dados de demonstração' }).waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+});
