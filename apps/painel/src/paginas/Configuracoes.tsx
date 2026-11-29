@@ -86,6 +86,21 @@ export function Configuracoes() {
       finalizar();
     }
   }
+  async function excluir(item: Integracao) {
+    if (!iniciar('Excluindo integração...')) return;
+    setErro('');
+    setAviso('');
+    setUltimaColeta(null);
+    try {
+      await api(`/integrations/${item.id}`, { metodo: 'DELETE' });
+      integrations.reload();
+      setAviso('Integração excluída.');
+    } catch (e) {
+      setErro(mensagem(e));
+    } finally {
+      finalizar();
+    }
+  }
   return (
     <div className="catalogo-usinas">
       <Titulo titulo="Configurações" />
@@ -129,12 +144,14 @@ export function Configuracoes() {
                   ? `Última coleta: ${new Date(i.lastSyncAt).toLocaleString('pt-BR')}`
                   : 'Nenhuma coleta realizada.'}
               </small>
-              {!i.archivedAt && (
+              {(!i.archivedAt || admin) && (
                 <div className="catalogo-actions">
-                  <button disabled={busy || !i.enabled} onClick={() => void sincronizar(i)}>
-                    Sincronizar
-                  </button>
-                  {admin && (
+                  {!i.archivedAt && (
+                    <button disabled={busy || !i.enabled} onClick={() => void sincronizar(i)}>
+                      Sincronizar
+                    </button>
+                  )}
+                  {admin && !i.archivedAt && (
                     <>
                       <button disabled={busy} onClick={() => void estado(i)}>
                         {i.enabled ? 'Pausar' : 'Ativar'}
@@ -158,6 +175,35 @@ export function Configuracoes() {
                         Arquivar integração
                       </button>
                     </>
+                  )}
+                  {admin && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        pedir({
+                          titulo: 'Excluir integração permanentemente?',
+                          mensagem: (
+                            <>
+                              <p>
+                                Você está prestes a excluir a integração <strong>{i.name}</strong>.
+                              </p>
+                              <p>
+                                Serão removidos permanentemente a integração e as usinas importadas por ela
+                                {i._count ? ` (${i._count.plants} com vínculo ativo)` : ''}, incluindo
+                                inversores, medições, alarmes e históricos. Usinas cadastradas manualmente e
+                                desvinculadas são mantidas, sem as leituras desta integração.
+                              </p>
+                              <p>Essa ação não poderá ser desfeita.</p>
+                            </>
+                          ),
+                          rotulo: 'Excluir definitivamente',
+                          perigo: true,
+                          acao: () => void excluir(i),
+                        })
+                      }
+                    >
+                      Excluir integração
+                    </button>
                   )}
                 </div>
               )}

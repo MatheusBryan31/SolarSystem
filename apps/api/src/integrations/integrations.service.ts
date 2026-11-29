@@ -13,7 +13,10 @@ import { ProviderRegistry } from '../providers/provider-registry';
 import type { CriarIntegracaoDto } from './integrations.schemas';
 import type { EstadoIntegracaoDto } from './integrations.schemas';
 import { catalogTransaction } from '../plants/catalog-transaction';
+import { deletePlant } from '../plants/delete-plant';
 import { PlantCatalogService } from '../plants/plant-catalog.service';
+import type { UsuarioAutenticado } from '../auth/auth.types';
+import { contextoDaRequisicao } from '../common/request-context';
 import { snapshot, snapshotSchema } from '../plants/plant-domain';
 import { CredentialEncryption } from './credential-encryption';
 import { transacaoComAuditoria } from '../common/audit-transaction';
@@ -178,6 +181,103 @@ export class IntegrationsService {
         }),
       );
     });
+  }
+
+  /*
+   * EXCLUSÃO COMPLETA da integração, numa única transação (tudo ou nada):
+   *  - usinas IMPORTADAS com vínculo ATIVO nesta integração são excluídas por inteiro
+   *    (mesma rotina da exclusão de usina: medições, inversores, alertas, auditoria...);
+   *  - usina de cadastro MANUAL ainda vinculada bloqueia a exclusão: desvincule antes;
+   *  - usinas que só têm vínculo DESVINCULADO são mantidas; perdem apenas esse vínculo
+   *    e as medições que vieram desta integração;
+   *  - alertas, descobertas, reservas de sincronização e, por fim, a integração são removidos.
+   * A exceção do trigger de alertas só vale para esta transação, com auditoria gravada nela.
+   */
+  async excluir(id: string, usuario: UsuarioAutenticado) {
+    await catalogTransaction(
+      this.prisma,
+      async (tx) => {
+        // Também serializa escritores que não usam o lock do catálogo.
+        const rows = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM integrations WHERE id = ${id} FOR UPDATE`;
+        if (!rows.length) throw new NotFoundException('Integração não encontrada');
+
+        const plants = await tx.plant.findMany({
+          where: { OR: [{ integrationId: id }, { externalLinks: { some: { integrationId: id } } }] },
+          select: {
+            id: true,
+            name: true,
+            origin: true,
+            integrationId: true,
+            externalLinks: { where: { integrationId: id }, select: { state: true } },
+          },
+        });
+        const ativa = (plant: (typeof plants)[number]) =>
+          plant.integrationId === id || plant.externalLinks.some((link) => link.state === 'ACTIVE');
+        const manuais = plants.filter((plant) => plant.origin === 'MANUAL' && ativa(plant));
+        if (manuais.length)
+          throw new ConflictException(
+            `Há usinas de cadastro manual vinculadas a esta integração: ${manuais
+              .slice(0, 5)
+              .map((plant) => plant.name)
+              .join(
+                ', ',
+              )}${manuais.length > 5 ? ` e mais ${manuais.length - 5}` : ''}. Desvincule-as antes de excluir.`,
+          );
+
+        // Não apagar um envio de e-mail que já está em andamento.
+        const emails = await tx.$queryRaw<{ status: string }[]>`
+          SELECT email.status FROM alert_emails email
+          JOIN alert_events event ON event.id = email.event_id
+          JOIN alerts alert ON alert.id = event.alert_id
+          WHERE alert.integration_id = ${id} FOR UPDATE OF email`;
+        if (emails.some((email) => email.status === 'SENDING'))
+          throw new ConflictException('Há uma notificação em envio. Aguarde a conclusão e tente novamente.');
+
+        const excluidas = plants.filter((plant) => plant.origin === 'IMPORTED' && ativa(plant));
+        for (const plant of excluidas) await deletePlant(tx, plant.id, usuario);
+        const mantidas = plants.filter((plant) => !excluidas.includes(plant));
+
+        const inversores = await tx.inverter.findMany({
+          where: { integrationId: id },
+          select: { serialNumber: true },
+          take: 5,
+        });
+        if (inversores.length)
+          throw new ConflictException(
+            `Há inversores importados desta integração em usinas mantidas (${inversores
+              .map((inversor) => inversor.serialNumber)
+              .join(', ')}). Exclua-os antes.`,
+          );
+
+        await tx.securityAuditEvent.create({
+          data: {
+            entityType: 'integrations',
+            entityId: id,
+            action: 'INTEGRATION_DELETED',
+            actorId: usuario.id,
+            actorRole: usuario.role,
+            requestId: contextoDaRequisicao.getStore()?.requestId,
+          },
+        });
+        // Exceção do trigger de histórico limitada a esta integração e transação auditada.
+        await tx.$queryRaw`SELECT set_config('solarsystem.deleting_integration_id', ${id}, true)`;
+
+        for (const plant of mantidas)
+          await this.catalog.audit(tx, plant.id, usuario.id, 'INTEGRATION_DELETED', { integrationId: id });
+        // Ordem explícita: filhos antes dos pais, sempre limitados a esta integração.
+        await tx.alertEmail.deleteMany({ where: { event: { alert: { integrationId: id } } } });
+        await tx.alertEvent.deleteMany({ where: { alert: { integrationId: id } } });
+        await tx.alert.deleteMany({ where: { integrationId: id } });
+        await tx.measurement.deleteMany({ where: { sourceLink: { integrationId: id } } });
+        await tx.plantExternalLink.deleteMany({ where: { integrationId: id } });
+        await tx.plantDiscovery.deleteMany({ where: { integrationId: id } });
+        await tx.plantSyncExclusion.deleteMany({ where: { integrationId: id } });
+        await tx.integration.delete({ where: { id }, select: { id: true } });
+      },
+      { exclusaoDeConta: true },
+    );
   }
 
   async descobertas(id: string, pagina: number, porPagina: number) {

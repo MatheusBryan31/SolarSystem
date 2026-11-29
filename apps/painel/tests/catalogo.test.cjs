@@ -339,3 +339,106 @@ test('React: sincroniza em Configurações e importa descobertas em lote com fal
   assert.equal(await page.getByText('Usina A', { exact: true }).count(), 0);
   assert.deepEqual(errors, []);
 });
+
+test('React: exclui integração em modal, mostra erro da API e oferece exclusão também para arquivadas', async (t) => {
+  const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
+  const server = await createServer({
+    root: path.resolve(__dirname, '..'),
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
+  });
+  await server.listen();
+  t.after(() => server.close());
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('dialog', (dialog) => {
+    errors.push(`diálogo nativo inesperado: ${dialog.message()}`);
+    void dialog.dismiss();
+  });
+  const base = { provider: 'DEMO', enabled: true, archivedAt: null, revision: 0, lastSyncAt: null };
+  let contas = [
+    { ...base, id: 'ativa', name: 'Conta ativa', _count: { plants: 2 } },
+    { ...base, id: 'arquivada', name: 'Conta arquivada', enabled: false, archivedAt: '2026-01-01T00:00:00Z' },
+  ];
+  const exclusoes = [];
+  const envelope = (itens) => ({ itens, total: itens.length, pagina: 1, porPagina: 100 });
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    let data;
+    let status = 200;
+    if (pathname === '/api/auth/me')
+      data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
+    else if (pathname === '/api/alerts') data = envelope([]);
+    else if (pathname === '/api/alerts/notification-settings')
+      data = {
+        enabled: false,
+        recipients: [],
+        statuses: [],
+        revision: 0,
+        workerEnabled: false,
+        smtpConfigured: false,
+      };
+    else if (pathname === '/api/alerts/notifications') data = envelope([]);
+    else if (pathname === '/api/providers') data = [];
+    else if (pathname === '/api/plants') data = envelope([]);
+    else if (pathname === '/api/integrations' && method === 'GET') data = contas;
+    else if (pathname.startsWith('/api/integrations/') && method === 'DELETE') {
+      const id = pathname.split('/').at(-1);
+      exclusoes.push(id);
+      if (exclusoes.length === 1) {
+        status = 409;
+        data = {
+          message:
+            'Há usinas de cadastro manual vinculadas a esta integração: Casa. Desvincule-as antes de excluir.',
+        };
+      } else {
+        contas = contas.filter((conta) => conta.id !== id);
+        await route.fulfill({ status: 204 });
+        return;
+      }
+    } else throw new Error(`Chamada inesperada: ${method} ${pathname}`);
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  const port = server.httpServer.address().port;
+  await page.goto(`http://127.0.0.1:${port}/configuracoes`);
+
+  const ativa = page.locator('article.linha-config').filter({ hasText: 'Conta ativa' });
+  const arquivada = page.locator('article.linha-config').filter({ hasText: 'Conta arquivada' });
+  await ativa.waitFor();
+  // Integração arquivada: sem Sincronizar/Pausar/Arquivar, mas com Excluir.
+  assert.equal(await arquivada.getByRole('button', { name: 'Sincronizar', exact: true }).count(), 0);
+  assert.equal(await arquivada.getByRole('button', { name: 'Arquivar integração', exact: true }).count(), 0);
+  await arquivada.getByRole('button', { name: 'Excluir integração', exact: true }).waitFor();
+
+  // Cancelar não chama a API.
+  await ativa.getByRole('button', { name: 'Excluir integração', exact: true }).click();
+  let dialogo = page.getByRole('dialog', { name: 'Excluir integração permanentemente?' });
+  await dialogo.getByText('Essa ação não poderá ser desfeita.').waitFor();
+  await dialogo.getByText(/2 com vínculo ativo/).waitFor();
+  await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await dialogo.waitFor({ state: 'detached' });
+  assert.deepEqual(exclusoes, []);
+
+  // Erro da API (409) aparece e a integração continua na lista.
+  await ativa.getByRole('button', { name: 'Excluir integração', exact: true }).click();
+  dialogo = page.getByRole('dialog', { name: 'Excluir integração permanentemente?' });
+  await dialogo.getByRole('button', { name: 'Excluir definitivamente', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Desvincule-as antes de excluir.' }).waitFor();
+  assert.deepEqual(exclusoes, ['ativa']);
+  await ativa.waitFor();
+
+  // Nova tentativa com sucesso (204): a integração some e o aviso aparece.
+  await ativa.getByRole('button', { name: 'Excluir integração', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Excluir integração permanentemente?' })
+    .getByRole('button', { name: 'Excluir definitivamente', exact: true })
+    .click();
+  await page.getByRole('status').filter({ hasText: 'Integração excluída.' }).waitFor();
+  await ativa.waitFor({ state: 'detached' });
+  assert.deepEqual(exclusoes, ['ativa', 'ativa']);
+  assert.deepEqual(errors, []);
+});

@@ -66,6 +66,8 @@ export interface Integracao {
   enabled: boolean;
   archivedAt: string | null;
   lastSyncAt?: string | null;
+  // Usinas com vínculo ativo nesta integração (devolvido pela API na listagem).
+  _count?: { plants: number };
 }
 export interface Descoberta {
   id: string;

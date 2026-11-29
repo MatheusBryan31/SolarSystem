@@ -109,6 +109,7 @@ async function main() {
         path.join(__dirname, 'jest-e2e.json'),
         '--runInBand',
         'tenant-isolation',
+        'integration-deletion',
         'plant-deletion',
       ],
       {

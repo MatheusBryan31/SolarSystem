@@ -18,6 +18,8 @@ export interface PedidoDeConfirmacao {
   // Texto do botão que confirma. Deve ser diferente do texto do botão que abriu o modal.
   rotulo: string;
   acao: () => void;
+  // Ação destrutiva: o botão de confirmar fica vermelho.
+  perigo?: boolean;
 }
 
 export function useConfirmacao() {
@@ -48,7 +50,7 @@ export function useConfirmacao() {
         </button>
         <button
           type="button"
-          className="botao"
+          className={pedido.perigo ? 'botao excluir-usina' : 'botao'}
           onClick={() => {
             const acao = pedido.acao;
             ref.current?.close();

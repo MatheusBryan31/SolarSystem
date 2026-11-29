@@ -34,6 +34,7 @@ Estados de monitoramento: UNLINKED, PAUSED, WAITING, STALE, ACTIVE. Não são no
 | GET `/integrations/:id/discoveries`                      | ADMIN/OPERATOR | Paginação existente; somente descobertas pendentes                                           |
 | POST `/integrations/:id/discoveries/:discoveryId/import` | ADMIN          | `revision` da descoberta; confirmação de novo cadastro                                       |
 | PATCH `/integrations/:id`                                | ADMIN          | `revision` e `enabled`, ou `archive: true` para arquivo definitivo                           |
+| DELETE `/integrations/:id`                               | ADMIN          | Sem corpo. Exclusão completa e auditada da integração; 204 após commit.                      |
 
 Consultas de usinas, vínculo de cliente, auth e ações existentes permanecem. A resposta de sync mantém `usinasSincronizadas`/`alertas` e acrescenta `descobertasPendentes`/`identidadesReservadas`: descobertas não contam como usinas. Não há autoimportação habilitada por padrão. Importações confirmadas são idempotentes pela identidade; não existe fusão automática de duplicatas já materializadas.
 
@@ -58,6 +59,20 @@ A transação Prisma usa o lock compartilhado do catálogo e `FOR UPDATE` na usi
 `SecurityAuditEvent` mantém UUID, nome salvo, ID e papel do responsável, horário UTC do banco e requestId, sem FK para a usina. Eventos operacionais `PlantAuditEvent` são apagados junto com ela. Auditorias de segurança anteriores continuam independentes.
 
 O trigger de AlertEvent continua impedindo UPDATE e DELETE comuns. A nova migration permite DELETE somente para a usina indicada em configuração local da transação, com `PLANT_DELETED` gravado pela própria transação e papel ADMIN/OPERATOR. Não desabilita triggers globalmente. E-mails em estado SENDING causam 409 até terminar o envio; os demais são bloqueados por linha para coordenar com o worker SKIP LOCKED. Nenhum e-mail é enviado pelos testes.
+
+### Exclusão definitiva de integração
+
+`DELETE /api/integrations/:id` (somente ADMIN) remove a integração numa única transação, com o lock do catálogo e `FOR UPDATE` na integração. Qualquer falha reverte tudo.
+
+- Usinas **IMPORTED** com vínculo ativo na integração são excluídas por inteiro, pela mesma rotina da exclusão de usina (medições, inversores, alertas, política, descobertas e auditoria operacional).
+- Usina de cadastro **MANUAL** ainda vinculada bloqueia a operação com 409 e lista os nomes: desvincule-a antes.
+- Usinas que só têm vínculo **DESVINCULADO** são mantidas; perdem apenas esse vínculo e as medições vindas da integração, e recebem o evento `INTEGRATION_DELETED` na auditoria operacional.
+- Inversores importados desta integração em usinas mantidas, ou e-mails de alerta em estado SENDING, também retornam 409.
+- Alertas da integração (por exemplo, falha de sincronização), descobertas e reservas de sincronização são removidos. O evento `INTEGRATION_DELETED` fica em `security_audit_events` com ID e papel do administrador.
+
+A migration `20261129060000_delete_integration` só substitui a função `alert_event_immutable()`: acrescenta uma segunda exceção, limitada à integração indicada em `solarsystem.deleting_integration_id`, com auditoria `INTEGRATION_DELETED` do ADMIN gravada na mesma transação. Fora disso o histórico de alertas continua imutável. Nenhuma tabela, coluna ou dado foi alterado. Foi aplicada ao banco principal em 29/11/2026, após backup (`%LOCALAPPDATA%/SolarSystem/backups/integration-deletion-2026-11-29T19-04-45/`). Cobertura: `apps/api/test/integration-deletion.e2e-spec.ts`, executado por `node apps/api/test/run-plant-deletion-postgres.cjs`.
+
+No painel, **Configurações → Integrações** mostra "Excluir integração" (ADMIN), inclusive para integrações arquivadas, com modal de confirmação.
 
 **Prevenção de recriação:** `plant_sync_exclusions` contém somente a chave composta integrationId/externalId, sem cadastro, snapshot, telemetria, nome, credencial ou FK para a usina. Identidades de vínculos ACTIVE/DETACHED e descobertas exclusivas são reservadas permanentemente. Sync ignora essas identidades, sem recriar descobertas; importação e vinculação também respeitam a reserva. A revisão da integração aumenta para invalidar coletas já em voo, mantendo as demais usinas e a conta habilitadas. O projeto oferece somente o adaptador DEMO; nada depende de comportamento presumido de fornecedores externos. Uma nova identidade remota será tratada como nova: o sistema não consegue inferir que o fornecedor trocou o identificador da mesma instalação.
 

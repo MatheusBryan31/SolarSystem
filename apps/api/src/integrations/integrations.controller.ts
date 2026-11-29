@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Patch, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Patch,
+  Query,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Roles } from '../auth/roles.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -29,6 +41,14 @@ export class IntegrationsController {
     @Body(new ZodValidationPipe(estadoIntegracaoSchema)) input: EstadoIntegracaoDto,
   ) {
     return this.integrationsService.estado(id, input);
+  }
+
+  // Exclusão definitiva e completa: remove também as usinas importadas por esta integração.
+  @Delete('integrations/:id')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async excluir(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: UsuarioAutenticado) {
+    await this.integrationsService.excluir(id, user);
   }
 
   @Get('integrations/:id/discoveries')
