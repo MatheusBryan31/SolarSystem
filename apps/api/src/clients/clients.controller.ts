@@ -24,10 +24,14 @@ import {
   type ListarClientesDto,
 } from './clients.schemas';
 import { ClientsService } from './clients.service';
+import { AccountDeletionService } from '../accounts/account-deletion.service';
 
 @Controller('clients')
 export class ClientsController {
-  constructor(private readonly clientsService: ClientsService) {}
+  constructor(
+    private readonly clientsService: ClientsService,
+    private readonly deletion: AccountDeletionService,
+  ) {}
 
   @Get()
   listar(
@@ -48,6 +52,13 @@ export class ClientsController {
     return this.clientsService.criar(dados);
   }
 
+  @Post(':id/first-access')
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  @HttpCode(202)
+  primeiroAcesso(@Param('id', ParseUUIDPipe) id: string) {
+    return this.clientsService.primeiroAcesso(id);
+  }
+
   @Patch(':id')
   @Roles(Role.ADMIN, Role.OPERATOR)
   atualizar(
@@ -58,9 +69,9 @@ export class ClientsController {
   }
 
   @Delete(':id')
-  @Roles(Role.ADMIN)
+  @Roles(Role.ADMIN, Role.OPERATOR)
   @HttpCode(204)
-  async remover(@Param('id', ParseUUIDPipe) id: string) {
-    await this.clientsService.remover(id);
+  async remover(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() usuario: UsuarioAutenticado) {
+    await this.deletion.removerCliente(id, usuario);
   }
 }

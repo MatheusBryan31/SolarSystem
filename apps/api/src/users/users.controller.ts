@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -13,12 +24,23 @@ import {
   type ListarUsuariosDto,
 } from './users.schemas';
 import { UsersService } from './users.service';
+import { AccountDeletionService } from '../accounts/account-deletion.service';
 
 // @Roles no CONTROLLER vale para todas as rotas abaixo: só ADMIN gerencia usuários
 @Roles(Role.ADMIN)
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly deletion: AccountDeletionService,
+  ) {}
+
+  @Delete(':id')
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  @HttpCode(204)
+  remover(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() usuario: UsuarioAutenticado) {
+    return this.deletion.removerUsuario(id, usuario);
+  }
 
   @Get()
   listar(@Query(new ZodValidationPipe(listarUsuariosSchema)) filtros: ListarUsuariosDto) {
@@ -35,7 +57,7 @@ export class UsersController {
     return this.usersService.criar(dados);
   }
 
-  // Não existe DELETE: usuário se desativa com { "active": false }, preservando o histórico
+  // Ativação continua disponível, além da exclusão definitiva com regras próprias.
   @Patch(':id')
   atualizar(
     @Param('id', ParseUUIDPipe) id: string,

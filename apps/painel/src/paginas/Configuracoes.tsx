@@ -1,4 +1,5 @@
 import { Carregamento, useOperacao } from '../componentes/Carregamento';
+import { useConfirmacao } from '../componentes/Confirmacao';
 import { Feedback, rotulo, Estado, mensagem, Titulo, useDados } from '../componentes/Dados';
 
 import { useState, type FormEvent } from 'react';
@@ -25,7 +26,9 @@ export function Configuracoes() {
     [provider, setProvider] = useState(''),
     [credentials, setCredentials] = useState<Record<string, string>>({}),
     [erro, setErro] = useState(''),
-    [aviso, setAviso] = useState('');
+    [aviso, setAviso] = useState(''),
+    [ultimaColeta, setUltimaColeta] = useState<{ pendentes: number } | null>(null);
+  const { pedir, dialogo } = useConfirmacao();
   async function criar(e: FormEvent) {
     e.preventDefault();
     if (!iniciar('Cadastrando integração...')) return;
@@ -35,7 +38,30 @@ export function Configuracoes() {
       await api('/integrations', { metodo: 'POST', corpo: { name, provider, credentials } });
       setCredentials({});
       setName('');
-      setAviso('Integração cadastrada. Revise as descobertas na página Usinas.');
+      setAviso(
+        'Integração cadastrada. Use Sincronizar para coletar as usinas e depois revise as descobertas na página Usinas.',
+      );
+      integrations.reload();
+    } catch (e) {
+      setErro(mensagem(e));
+    } finally {
+      finalizar();
+    }
+  }
+  async function sincronizar(item: Integracao) {
+    if (!iniciar('Sincronizando integração...')) return;
+    setErro('');
+    setAviso('');
+    setUltimaColeta(null);
+    try {
+      const resultado = await api<{ usinasSincronizadas: number; descobertasPendentes: number }>(
+        `/integrations/${item.id}/sync`,
+        { metodo: 'POST' },
+      );
+      setAviso(
+        `Coleta concluída: ${resultado.usinasSincronizadas} usina(s) atualizada(s), ${resultado.descobertasPendentes} descoberta(s) pendente(s).`,
+      );
+      setUltimaColeta({ pendentes: resultado.descobertasPendentes });
       integrations.reload();
     } catch (e) {
       setErro(mensagem(e));
@@ -44,7 +70,6 @@ export function Configuracoes() {
     }
   }
   async function estado(item: Integracao, archive = false) {
-    if (archive && !window.confirm(`Arquivar ${item.name}? Vínculos e histórico serão preservados.`)) return;
     if (!iniciar('Atualizando integração...')) return;
     setErro('');
     setAviso('');
@@ -79,6 +104,11 @@ export function Configuracoes() {
       {busy && <Carregamento mensagem={processando} />}
       <Feedback erro={erro} />
       <Feedback aviso={aviso} />
+      {ultimaColeta && ultimaColeta.pendentes > 0 && (
+        <p>
+          <Link to="/usinas">Revisar {ultimaColeta.pendentes} descoberta(s) em Usinas</Link>
+        </p>
+      )}
       <Estado {...providers} />
       <Estado {...integrations} />
       {staff && (
@@ -94,14 +124,41 @@ export function Configuracoes() {
               <span>
                 {i.provider} · {i.archivedAt ? 'Arquivada' : i.enabled ? 'Ativa' : 'Pausada'}
               </span>
-              {admin && !i.archivedAt && (
+              <small>
+                {i.lastSyncAt
+                  ? `Última coleta: ${new Date(i.lastSyncAt).toLocaleString('pt-BR')}`
+                  : 'Nenhuma coleta realizada.'}
+              </small>
+              {!i.archivedAt && (
                 <div className="catalogo-actions">
-                  <button disabled={busy} onClick={() => void estado(i)}>
-                    {i.enabled ? 'Pausar' : 'Ativar'}
+                  <button disabled={busy || !i.enabled} onClick={() => void sincronizar(i)}>
+                    Sincronizar
                   </button>
-                  <button disabled={busy} onClick={() => void estado(i, true)}>
-                    Arquivar integração
-                  </button>
+                  {admin && (
+                    <>
+                      <button disabled={busy} onClick={() => void estado(i)}>
+                        {i.enabled ? 'Pausar' : 'Ativar'}
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          pedir({
+                            titulo: 'Arquivar integração?',
+                            mensagem: (
+                              <p>
+                                Arquivar <strong>{i.name}</strong>? Vínculos e histórico serão preservados.
+                                Uma integração arquivada não pode ser reativada.
+                              </p>
+                            ),
+                            rotulo: 'Confirmar arquivamento',
+                            acao: () => void estado(i, true),
+                          })
+                        }
+                      >
+                        Arquivar integração
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </article>
@@ -169,6 +226,7 @@ export function Configuracoes() {
         </section>
       )}
       {admin && <AlertSettings />}
+      {dialogo}
     </div>
   );
 }

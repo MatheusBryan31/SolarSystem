@@ -27,5 +27,10 @@ export const estadoIntegracaoSchema = z
   })
   .strict()
   .refine((value) => value.enabled !== undefined || value.archive, 'Informe enabled ou archive');
-export const importarDescobertaSchema = z.object({ revision: z.number().int().nonnegative() }).strict();
+export const importarDescobertaSchema = z
+  .object({
+    revision: z.number().int().nonnegative(),
+    clientId: z.string().uuid('Selecione um cliente responsável'),
+  })
+  .strict();
 export type EstadoIntegracaoDto = z.infer<typeof estadoIntegracaoSchema>;

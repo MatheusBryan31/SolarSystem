@@ -44,10 +44,10 @@ export class IntegrationsController {
   importar(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('discoveryId', ParseUUIDPipe) discoveryId: string,
-    @Body(new ZodValidationPipe(importarDescobertaSchema)) input: { revision: number },
+    @Body(new ZodValidationPipe(importarDescobertaSchema)) input: { revision: number; clientId: string },
     @CurrentUser() user: UsuarioAutenticado,
   ) {
-    return this.integrationsService.importar(id, discoveryId, input.revision, user.id);
+    return this.integrationsService.importar(id, discoveryId, input.revision, user.id, input.clientId);
   }
 
   // Catálogo de plataformas suportadas e os campos que cada uma pede

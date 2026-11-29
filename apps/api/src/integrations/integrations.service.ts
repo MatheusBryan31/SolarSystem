@@ -196,7 +196,7 @@ export class IntegrationsService {
     return { itens, total, pagina, porPagina };
   }
 
-  async importar(id: string, discoveryId: string, revision: number, actorId: string) {
+  async importar(id: string, discoveryId: string, revision: number, actorId: string, clientId: string) {
     return catalogTransaction(this.prisma, async (tx) => {
       const integration = await tx.integration.findUnique({ where: { id } });
       if (!integration?.enabled || integration.archivedAt)
@@ -207,7 +207,7 @@ export class IntegrationsService {
       if (discovery.revision !== revision)
         throw new ConflictException('Descoberta alterada. Revise os dados.');
       const value = snapshotSchema.parse(discovery.snapshot);
-      const result = await this.catalog.apply(tx, id, value, new Date(), true, actorId);
+      const result = await this.catalog.apply(tx, id, value, new Date(), true, actorId, clientId);
       if (result === 'reserved')
         throw new ConflictException('Identidade reservada. Reconecte a usina original.');
       const link = await tx.plantExternalLink.findUniqueOrThrow({

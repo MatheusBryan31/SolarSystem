@@ -31,5 +31,6 @@ import { RolesGuard } from './roles.guard';
     { provide: APP_GUARD, useClass: AuthGuard }, // GuardGlobal: proteje todas as classes
     { provide: APP_GUARD, useClass: RolesGuard }, // roda depois do AuthGuard
   ],
+  exports: [PasswordService],
 })
 export class AuthModule {}

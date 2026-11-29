@@ -944,6 +944,17 @@ h2 {
   flex-wrap: wrap;
   gap: 12px;
 }
+.catalogo-lote {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.catalogo-lista input[type='checkbox'] {
+  width: 20px;
+  min-height: 20px;
+}
 .catalogo-heading {
   justify-content: space-between;
 }
@@ -985,6 +996,22 @@ h2 {
 .catalogo-usinas button:disabled {
   opacity: 0.6;
   cursor: default;
+}
+.catalogo-usinas .salvar-usina {
+  background: var(--verde-escuro);
+  box-shadow: none;
+}
+.catalogo-usinas .excluir-usina {
+  background: #b52f2a;
+  box-shadow: none;
+}
+.confirmar-exclusao {
+  width: min(28rem, calc(100% - 2rem));
+  color: var(--texto);
+  overflow-wrap: anywhere;
+}
+.confirmar-exclusao::backdrop {
+  background: rgb(8 31 65 / 65%);
 }
 .catalogo-lista {
   list-style: none;

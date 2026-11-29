@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { PGlite } = require(process.env.PGLITE_MODULE_PATH || '@electric-sql/pglite');
-const { ClientsService } = require('../dist/src/clients/clients.service');
+const { AccountDeletionService } = require('../dist/src/accounts/account-deletion.service');
 const { UsersService } = require('../dist/src/users/users.service');
 const { contextoDaRequisicao } = require('../dist/src/common/request-context');
 
@@ -16,6 +16,7 @@ test('serviços do núcleo preservam vínculos, revogam sessões e auditam atomi
   for (const dir of fs
     .readdirSync(root)
     .filter((name) => /^\d/.test(name))
+    .filter((name) => fs.existsSync(path.join(root, name, 'migration.sql')))
     .sort()) {
     await db.exec(fs.readFileSync(path.join(root, dir, 'migration.sql'), 'utf8'));
   }
@@ -33,9 +34,15 @@ test('serviços do núcleo preservam vínculos, revogam sessões e auditam atomi
         (await db.query('DELETE FROM clients WHERE id=$1 RETURNING id', [where.id])).rows[0],
     },
     plant: {
+      findMany: async ({ where }) =>
+        (await db.query('SELECT id FROM plants WHERE client_id=$1 ORDER BY id', [where.clientId])).rows,
       count: ({ where }) => scalar('SELECT COUNT(*) AS n FROM plants WHERE client_id=$1', [where.clientId]),
     },
     user: {
+      findMany: async ({ where }) =>
+        (await db.query('SELECT id, role FROM users WHERE client_id=$1', [where.clientId])).rows,
+      delete: async ({ where }) =>
+        (await db.query('DELETE FROM users WHERE id=$1 RETURNING id', [where.id])).rows[0],
       count: ({ where }) =>
         where.clientId
           ? scalar('SELECT COUNT(*) AS n FROM users WHERE client_id=$1', [where.clientId])
@@ -87,13 +94,16 @@ test('serviços do núcleo preservam vínculos, revogam sessões e auditam atomi
       ('admin', 'Administrador', 'admin@example.test', 'fixture', 'ADMIN', NOW()),
       ('op', 'Operador', 'op@example.test', 'fixture', 'OPERATOR', NOW());
     INSERT INTO plants (id, name, origin, client_id, updated_at) VALUES ('p', 'Usina', 'MANUAL', 'c', NOW());`);
-  const clientService = new ClientsService(prisma);
+  await db.exec(
+    "INSERT INTO users (id,name,email,password_hash,role,client_id,updated_at) VALUES ('empty-user','Conta','empty@example.test','fixture','CLIENT','empty',NOW())",
+  );
+  const deletion = new AccountDeletionService(prisma);
   const userService = new UsersService(prisma);
   const admin = { id: 'admin', role: 'ADMIN' };
-  await assert.rejects(clientService.remover('c'), (error) => error.getStatus() === 409);
+  await assert.rejects(deletion.removerCliente('c', admin), (error) => error.getStatus() === 409);
   assert.equal((await db.query("SELECT client_id FROM plants WHERE id='p'")).rows[0].client_id, 'c');
   await contextoDaRequisicao.run({ actorId: 'admin', requestId: 'isolated-core-test' }, () =>
-    clientService.remover('empty'),
+    deletion.removerCliente('empty', admin),
   );
   assert.equal(
     await scalar(

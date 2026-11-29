@@ -1,4 +1,16 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -25,6 +37,13 @@ import {
 @Controller('plants')
 export class PlantsController {
   constructor(private readonly plantsService: PlantsService) {}
+
+  @Delete(':id')
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  excluir(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() usuario: UsuarioAutenticado) {
+    return this.plantsService.excluir(id, usuario);
+  }
 
   @Post()
   @Roles(Role.ADMIN, Role.OPERATOR)

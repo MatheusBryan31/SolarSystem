@@ -56,15 +56,23 @@ export class UsersService {
   }
 
   async criar({ senha, clientId, ...dados }: CriarUsuarioDto) {
+    if (dados.role === Role.CLIENT)
+      throw new BadRequestException('Para criar uma conta CLIENT, utilize o cadastro unificado de clientes.');
     const vinculo = await this.validarVinculo(dados.role, clientId ?? null);
     try {
       const passwordHash = await hash(senha, CUSTO_BCRYPT);
-      return await transacaoComAuditoria(this.prisma, (tx) =>
-        tx.user.create({
+      return await transacaoComAuditoria(this.prisma, async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(7419260302::bigint)::text`;
+        if (
+          (await tx.user.findFirst({ where: { email: { equals: dados.email, mode: 'insensitive' } } })) ||
+          (await tx.client.findFirst({ where: { email: { equals: dados.email, mode: 'insensitive' } } }))
+        )
+          throw new ConflictException('Já existe um cadastro com este e-mail');
+        return tx.user.create({
           data: { ...dados, clientId: vinculo, passwordHash },
           select: camposPublicos,
-        }),
-      );
+        });
+      });
     } catch (erro) {
       if (ehViolacaoDeUnicidade(erro)) throw new ConflictException('Já existe um usuário com este e-mail');
       relancarErroDeReferencia(erro);
@@ -96,6 +104,16 @@ export class UsersService {
 
         // Calcula como o usuário FICARÁ depois da alteração e valida esse estado final
         const roleFinal = dados.role ?? atual.role;
+        if (roleFinal === Role.CLIENT && atual.role !== Role.CLIENT)
+          throw new BadRequestException(
+            'Para criar uma conta CLIENT, utilize o cadastro unificado de clientes.',
+          );
+        if (
+          atual.role === Role.CLIENT &&
+          atual.clientId &&
+          (roleFinal !== Role.CLIENT || (clientId !== undefined && clientId !== atual.clientId))
+        )
+          throw new BadRequestException('A conta CLIENT deve permanecer associada ao seu cliente.');
         let clientIdFinal: string | null;
         if (clientId !== undefined)
           clientIdFinal = clientId; // veio no corpo (pode ser null)
@@ -103,6 +121,24 @@ export class UsersService {
           clientIdFinal = null; // deixou de ser CLIENT: desvincula sozinho
         else clientIdFinal = atual.clientId; // continua CLIENT: mantém o vínculo
         const vinculo = await this.validarVinculo(roleFinal, clientIdFinal, tx);
+        if (
+          vinculo &&
+          (await tx.user.count({ where: { clientId: vinculo, role: Role.CLIENT, id: { not: id } } }))
+        )
+          throw new ConflictException('Este cliente já possui outra conta de acesso.');
+        if (
+          dados.email &&
+          ((await tx.user.findFirst({
+            where: { email: { equals: dados.email, mode: 'insensitive' }, id: { not: id } },
+          })) ||
+            (await tx.client.findFirst({
+              where: {
+                email: { equals: dados.email, mode: 'insensitive' },
+                ...(vinculo ? { id: { not: vinculo } } : {}),
+              },
+            })))
+        )
+          throw new ConflictException('Já existe um cadastro com este e-mail');
         if (
           atual.role === Role.ADMIN &&
           atual.active &&
@@ -119,6 +155,14 @@ export class UsersService {
           (dados.active !== undefined && dados.active !== atual.active) ||
           (dados.email !== undefined && dados.email !== atual.email);
 
+        if (vinculo && (dados.email !== undefined || dados.name !== undefined))
+          await tx.client.update({
+            where: { id: vinculo },
+            data: {
+              ...(dados.email !== undefined ? { email: dados.email } : {}),
+              ...(dados.name !== undefined ? { name: dados.name } : {}),
+            },
+          });
         return tx.user.update({
           where: { id },
           data: {

@@ -47,6 +47,7 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
     $queryRaw: jest.fn(),
     $transaction: jest.fn(),
     user: { findUnique: jest.fn(), count: jest.fn(), findMany: jest.fn(), update: jest.fn() },
+    client: { findUnique: jest.fn() },
     plant: {
       count: jest.fn(),
       findMany: jest.fn(),
@@ -126,6 +127,7 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
       ),
     );
     prisma.user.count.mockResolvedValue(0);
+    prisma.client.findUnique.mockResolvedValue({ id: DONO });
     prisma.user.findMany.mockResolvedValue([]);
     prisma.plant.count.mockResolvedValue(0);
     prisma.plant.findMany.mockResolvedValue([]);
@@ -292,7 +294,7 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
       .post('/api/plants')
       .set('X-CSRF-Protection', '1')
       .set('Cookie', cookie)
-      .send({ name: 'Minha usina', capacityKwp: 30 })
+      .send({ name: 'Minha usina', capacityKwp: 30, clientId: DONO })
       .expect(status);
     if (status === 201) {
       expect(response.body).toMatchObject({
@@ -715,7 +717,7 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
       .patch(`/api/plants/${USINA}/client`)
       .set('X-CSRF-Protection', '1')
       .set('Cookie', cookie)
-      .send({ clientId: null })
+      .send({ clientId: DONO })
       .expect(status);
     expect(prisma.plant.update).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
   });

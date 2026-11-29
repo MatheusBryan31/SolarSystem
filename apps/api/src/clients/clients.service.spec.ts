@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PasswordService } from '../auth/password.service';
 import { ClientsService } from './clients.service';
 import { atualizarClienteSchema, criarClienteSchema } from './clients.schemas';
 
@@ -10,16 +11,24 @@ describe('Clientes: integridade e preservação dos vínculos', () => {
     $queryRaw: jest.fn(),
     client: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
       count: jest.fn(),
       findMany: jest.fn(),
     },
-    user: { count: jest.fn() },
+    user: {
+      count: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+    },
     plant: { count: jest.fn() },
   };
-  const service = new ClientsService(db as unknown as PrismaService);
+  const senhas = { solicitar: jest.fn() };
+  const service = new ClientsService(db as unknown as PrismaService, senhas as unknown as PasswordService);
   const client = { id: 'u', nome: 'Cliente', email: 'u@example.test', role: Role.CLIENT, clientId: 'c' };
   beforeEach(() => {
     jest.resetAllMocks();
@@ -28,39 +37,22 @@ describe('Clientes: integridade e preservação dos vínculos', () => {
     );
     db.$queryRaw.mockResolvedValue([{ id: 'c' }]);
     db.user.count.mockResolvedValue(0);
+    db.user.findMany.mockResolvedValue([]);
     db.plant.count.mockResolvedValue(0);
     db.client.findUnique.mockResolvedValue({ id: 'c' });
-  });
-  it.each([
-    [1, 0],
-    [0, 1],
-    [1, 1],
-  ])('recusa exclusão com usuários=%i, usinas=%i', async (users, plants) => {
-    db.user.count.mockResolvedValue(users);
-    db.plant.count.mockResolvedValue(plants);
-    await expect(service.remover('c')).rejects.toBeInstanceOf(ConflictException);
-    expect(db.client.delete).not.toHaveBeenCalled();
-  });
-  it('remove apenas cliente sem vínculos, sob lock de linha', async () => {
-    await service.remover('c');
-    expect(db.client.delete).toHaveBeenCalledWith({ where: { id: 'c' } });
-    expect(db.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(db.user.count.mock.invocationCallOrder[0]);
-  });
-  it('cliente removido por concorrente retorna 404', async () => {
-    db.$queryRaw.mockResolvedValue([]);
-    await expect(service.remover('c')).rejects.toBeInstanceOf(NotFoundException);
-    expect(db.client.delete).not.toHaveBeenCalled();
   });
   it('converte duplicidade e referência concorrente em conflito sem esconder erros inesperados', async () => {
     for (const code of ['P2002', 'P2003']) {
       db.client.create.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError('fixture', { code, clientVersion: '6' }),
       );
-      await expect(service.criar({ name: 'Cliente' })).rejects.toBeInstanceOf(ConflictException);
+      await expect(service.criar({ name: 'Cliente', email: 'cliente@example.test' })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
     }
     const unexpected = new Error('fixture');
     db.client.create.mockRejectedValue(unexpected);
-    await expect(service.criar({ name: 'Cliente' })).rejects.toBe(unexpected);
+    await expect(service.criar({ name: 'Cliente', email: 'cliente@example.test' })).rejects.toBe(unexpected);
   });
   it('CLIENT não vê terceiros e CLIENT sem vínculo não consulta a lista', async () => {
     await expect(service.buscarPorId('other', client)).rejects.toBeInstanceOf(NotFoundException);

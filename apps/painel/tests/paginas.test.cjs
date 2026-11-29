@@ -275,18 +275,21 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
   await page.getByLabel('Nome', { exact: true }).fill('Cliente Novo');
   await page.getByLabel('E-mail', { exact: true }).fill('novo@example.test');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-  await page.getByText('Cadastro salvo.', { exact: true }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Cadastro concluído.' }).waitFor();
   assert.equal(writes.find((w) => w.p === '/api/clients').body.name, 'Cliente Novo');
   await page.goto(origin + 'usuarios');
   await page.getByRole('button', { name: 'Novo usuário' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Cliente Usuário');
   await page.getByLabel('E-mail', { exact: true }).fill('user@example.test');
-  await page.getByLabel('Perfil do usuário', { exact: true }).selectOption('CLIENT');
-  await page.getByLabel('Cliente responsável').selectOption('c1');
+  assert.equal(
+    await page.getByLabel('Perfil do usuário', { exact: true }).locator('option[value=CLIENT]').count(),
+    0,
+  );
+  await page.getByLabel('Perfil do usuário', { exact: true }).selectOption('OPERATOR');
   await page.getByLabel('Senha', { exact: true }).fill('SenhaSomenteTeste123');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await page.getByText('Cadastro salvo.', { exact: true }).waitFor();
-  assert.equal(writes.find((w) => w.p === '/api/users').body.clientId, 'c1');
+  assert.equal(writes.find((w) => w.p === '/api/users').body.clientId, null);
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Operador Renomeado');
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
@@ -296,6 +299,7 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
   });
   await page.goto(origin + 'usinas/cadastro');
   await page.getByLabel('Nome Usina', { exact: true }).fill('Usina Cadastrada');
+  await page.getByLabel('Cliente responsável', { exact: true }).selectOption('c1');
   await page.getByLabel('Potência nominal (kW)', { exact: true }).fill('8');
   await page.getByLabel('UF', { exact: false }).selectOption('AC');
   await page.getByLabel('Observações técnicas').fill('Inspeção concluída');

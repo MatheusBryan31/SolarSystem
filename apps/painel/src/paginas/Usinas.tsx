@@ -1,8 +1,9 @@
 import { Carregamento, useOperacao } from '../componentes/Carregamento';
-import { PainelEdicao, Feedback, Estado, Paginacao, rotulo, useDados } from '../componentes/Dados';
+import { useConfirmacao } from '../componentes/Confirmacao';
+import { PainelEdicao, Feedback, Estado, Paginacao, rotulo, useDados, mensagem } from '../componentes/Dados';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
@@ -55,10 +56,36 @@ export function Usinas() {
   const [descobertas, setDescobertas] = useState<Descoberta[]>([]);
   const [carregandoDescobertas, setCarregandoDescobertas] = useState(false);
   const [destinos, setDestinos] = useState<Record<string, string>>({});
+  const [clientes, setClientes] = useState<{ id: string; name: string }[]>([]);
+  const [clientesNovas, setClientesNovas] = useState<Record<string, string>>({});
+  const [buscaCliente, setBuscaCliente] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [historico, setHistorico] = useState<{ plant: Usina; itens: VinculoHistorico[] } | null>(null);
   const [erro, setErro] = useState('');
-  const [aviso, setAviso] = useState('');
+  const { pedir, dialogo } = useConfirmacao();
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  const [clienteLote, setClienteLote] = useState('');
+  const [buscaLote, setBuscaLote] = useState('');
+  const local = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    let active = true;
+    if (staff)
+      void listarTudo<{ id: string; name: string }>('/clients')
+        .then((items) => {
+          if (active) setClientes(items);
+        })
+        .catch((error: unknown) => {
+          if (active) setErro(mensagem(error));
+        });
+    return () => {
+      active = false;
+    };
+  }, [staff]);
+  const [aviso, setAviso] = useState(local.state?.usinaExcluida ? 'Usina excluída com sucesso.' : '');
+  useEffect(() => {
+    if (local.state?.usinaExcluida) navigate(local.pathname + local.search, { replace: true, state: null });
+  }, [local, navigate]);
 
   async function carregar() {
     const current = ++generation.current;
@@ -86,6 +113,7 @@ export function Usinas() {
   useEffect(() => {
     let active = true;
     setDescobertas([]);
+    setSelecionadas(new Set());
     setCarregandoDescobertas(!!integrationId);
     if (integrationId)
       void listarTudo<Descoberta>(`/integrations/${integrationId}/discoveries`)
@@ -165,7 +193,67 @@ export function Usinas() {
       'Salvando usina...',
     );
   }
+  // Importa várias descobertas para o mesmo cliente. Cada importação é uma transação própria
+  // na API: se uma falhar, as demais continuam e o resumo final lista o que não entrou.
+  async function importarLote(itens: Descoberta[], clientId: string) {
+    let importadas = 0;
+    const falhas: string[] = [];
+    await executar(
+      async () => {
+        for (const item of itens) {
+          try {
+            await api(`/integrations/${integrationId}/discoveries/${item.id}/import`, {
+              metodo: 'POST',
+              corpo: { revision: item.revision, clientId },
+            });
+            importadas++;
+          } catch (e) {
+            falhas.push(`${item.snapshot.name} (${mensagem(e)})`);
+          }
+        }
+      },
+      'Importação em lote concluída.',
+      'Importando usinas...',
+    );
+    setSelecionadas(new Set());
+    if (falhas.length) {
+      setAviso('');
+      setErro(`${importadas} importada(s); ${falhas.length} não importada(s): ${falhas.join('; ')}`);
+    } else if (importadas > 0) {
+      setAviso(`${importadas} usina(s) importada(s).`);
+    }
+  }
   const integration = integracoes.find((item) => item.id === integrationId);
+  const lote = descobertas.filter((item) => selecionadas.has(item.id));
+  const clientesDoLote = clientes.filter(
+    (cliente) =>
+      cliente.id === clienteLote ||
+      cliente.name.toLocaleLowerCase('pt-BR').includes(buscaLote.toLocaleLowerCase('pt-BR')),
+  );
+  function confirmarLote() {
+    const cliente = clientes.find((item) => item.id === clienteLote);
+    if (!lote.length || !cliente) return;
+    const itens = lote;
+    pedir({
+      titulo: `Importar ${itens.length} usina(s) como novas?`,
+      mensagem: (
+        <>
+          <p>
+            As usinas abaixo serão importadas para <strong>{cliente.name}</strong>. Confirme que nenhuma
+            corresponde a um cadastro existente.
+          </p>
+          <ul>
+            {itens.slice(0, 5).map((item) => (
+              <li key={item.id}>{item.snapshot.name}</li>
+            ))}
+          </ul>
+          {itens.length > 5 && <p>e mais {itens.length - 5}.</p>}
+        </>
+      ),
+      rotulo: `Confirmar importação de ${itens.length}`,
+      acao: () => void importarLote(itens, cliente.id),
+    });
+  }
   return (
     <div className="catalogo-usinas">
       <header className="catalogo-heading">
@@ -358,21 +446,30 @@ export function Usinas() {
               {admin && plant.integrationId && (
                 <button
                   disabled={busy}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Desvincular ${plant.name}? Cadastro e histórico serão preservados; a coleta será interrompida.`,
-                      )
-                    )
-                      void executar(
-                        () =>
-                          api(`/plants/${plant.id}/external-link/detach`, {
-                            metodo: 'POST',
-                            corpo: { revision: plant.revision, reason: 'Desvinculação confirmada no painel' },
-                          }),
-                        'Usina desvinculada; identidade externa reservada.',
-                      );
-                  }}
+                  onClick={() =>
+                    pedir({
+                      titulo: 'Desvincular usina?',
+                      mensagem: (
+                        <p>
+                          Desvincular <strong>{plant.name}</strong>? Cadastro e histórico serão preservados; a
+                          coleta será interrompida.
+                        </p>
+                      ),
+                      rotulo: 'Confirmar desvinculação',
+                      acao: () =>
+                        void executar(
+                          () =>
+                            api(`/plants/${plant.id}/external-link/detach`, {
+                              metodo: 'POST',
+                              corpo: {
+                                revision: plant.revision,
+                                reason: 'Desvinculação confirmada no painel',
+                              },
+                            }),
+                          'Usina desvinculada; identidade externa reservada.',
+                        ),
+                    })
+                  }
                 >
                   Desvincular
                 </button>
@@ -404,25 +501,31 @@ export function Usinas() {
                       !link.integration.enabled ||
                       !!link.integration.archivedAt
                     }
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Reconectar ${historico.plant.name} a esta identidade? Os campos manuais serão preservados.`,
-                        )
-                      )
-                        void executar(
-                          () =>
-                            api(`/plants/${historico.plant.id}/external-link`, {
-                              metodo: 'POST',
-                              corpo: {
-                                integrationId: link.integrationId,
-                                externalId: link.externalId,
-                                revision: historico.plant.revision,
-                              },
-                            }),
-                          'Vínculo reativado. Sincronize para receber novas leituras.',
-                        );
-                    }}
+                    onClick={() =>
+                      pedir({
+                        titulo: 'Reconectar usina?',
+                        mensagem: (
+                          <p>
+                            Reconectar <strong>{historico.plant.name}</strong> a esta identidade? Os campos
+                            manuais serão preservados.
+                          </p>
+                        ),
+                        rotulo: 'Confirmar reconexão',
+                        acao: () =>
+                          void executar(
+                            () =>
+                              api(`/plants/${historico.plant.id}/external-link`, {
+                                metodo: 'POST',
+                                corpo: {
+                                  integrationId: link.integrationId,
+                                  externalId: link.externalId,
+                                  revision: historico.plant.revision,
+                                },
+                              }),
+                            'Vínculo reativado. Sincronize para receber novas leituras.',
+                          ),
+                      })
+                    }
                   >
                     Reconectar
                   </button>
@@ -491,10 +594,66 @@ export function Usinas() {
               )}
             </div>
           )}
+          {admin && descobertas.length > 0 && (
+            <div className="catalogo-lote" role="group" aria-label="Importação em lote">
+              <label className="catalogo-check">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={lote.length === descobertas.length}
+                  onChange={(e) =>
+                    setSelecionadas(
+                      e.target.checked ? new Set(descobertas.map((item) => item.id)) : new Set(),
+                    )
+                  }
+                />{' '}
+                Selecionar todas ({descobertas.length})
+              </label>
+              <label>
+                Pesquisar cliente do lote
+                <input
+                  type="search"
+                  disabled={busy}
+                  value={buscaLote}
+                  onChange={(event) => setBuscaLote(event.target.value)}
+                />
+              </label>
+              <label>
+                Cliente das selecionadas
+                <select disabled={busy} value={clienteLote} onChange={(e) => setClienteLote(e.target.value)}>
+                  <option value="">Selecione um cliente responsável</option>
+                  {clientesDoLote.map((cliente) => (
+                    <option key={cliente.id} value={cliente.id}>
+                      {cliente.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button disabled={busy || !lote.length || !clienteLote} onClick={confirmarLote}>
+                Importar selecionadas ({lote.length})
+              </button>
+            </div>
+          )}
           <ul className="catalogo-lista">
             {descobertas.map((item) => (
               <li key={item.id}>
                 <div>
+                  {admin && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar ${item.snapshot.name}`}
+                      disabled={busy}
+                      checked={selecionadas.has(item.id)}
+                      onChange={(e) =>
+                        setSelecionadas((atual) => {
+                          const novo = new Set(atual);
+                          if (e.target.checked) novo.add(item.id);
+                          else novo.delete(item.id);
+                          return novo;
+                        })
+                      }
+                    />
+                  )}{' '}
                   <strong>{item.snapshot.name}</strong>
                   <p>
                     ID externo: {item.externalId} • {item.snapshot.capacityKwp ?? '—'} kWp •{' '}
@@ -526,46 +685,93 @@ export function Usinas() {
                           disabled={busy || !destinos[item.id]}
                           onClick={() => {
                             const target = usinas.find((plant) => plant.id === destinos[item.id]);
-                            if (
-                              target &&
-                              window.confirm(
-                                `Vincular ${item.externalId} a ${target.name}? Os campos manuais e o cliente serão preservados.`,
-                              )
-                            )
-                              void executar(
-                                () =>
-                                  api(`/plants/${target.id}/external-link`, {
-                                    metodo: 'POST',
-                                    corpo: {
-                                      integrationId,
-                                      externalId: item.externalId,
-                                      revision: target.revision,
-                                      discoveryRevision: item.revision,
-                                    },
-                                  }),
-                                'Vínculo criado sem duplicar o cadastro.',
-                              );
+                            if (!target) return;
+                            pedir({
+                              titulo: 'Vincular a cadastro existente?',
+                              mensagem: (
+                                <p>
+                                  Vincular <strong>{item.externalId}</strong> a <strong>{target.name}</strong>
+                                  ? Os campos manuais e o cliente serão preservados.
+                                </p>
+                              ),
+                              rotulo: 'Confirmar vínculo',
+                              acao: () =>
+                                void executar(
+                                  () =>
+                                    api(`/plants/${target.id}/external-link`, {
+                                      metodo: 'POST',
+                                      corpo: {
+                                        integrationId,
+                                        externalId: item.externalId,
+                                        revision: target.revision,
+                                        discoveryRevision: item.revision,
+                                      },
+                                    }),
+                                  'Vínculo criado sem duplicar o cadastro.',
+                                ),
+                            });
                           }}
                         >
                           Vincular existente
                         </button>
-                        <button
-                          disabled={busy}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Importar ${item.snapshot.name} como nova? Confirme que não corresponde a um cadastro existente.`,
+                        <label>
+                          Pesquisar cliente para importação
+                          <input
+                            type="search"
+                            disabled={busy}
+                            value={buscaCliente}
+                            onChange={(event) => setBuscaCliente(event.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Cliente da nova usina
+                          <select
+                            disabled={busy}
+                            value={clientesNovas[item.id] ?? ''}
+                            onChange={(event) =>
+                              setClientesNovas({ ...clientesNovas, [item.id]: event.target.value })
+                            }
+                          >
+                            <option value="">Selecione um cliente responsável</option>
+                            {clientes
+                              .filter(
+                                (cliente) =>
+                                  cliente.id === clientesNovas[item.id] ||
+                                  cliente.name
+                                    .toLocaleLowerCase('pt-BR')
+                                    .includes(buscaCliente.toLocaleLowerCase('pt-BR')),
                               )
-                            )
-                              void executar(
-                                () =>
-                                  api(`/integrations/${integrationId}/discoveries/${item.id}/import`, {
-                                    metodo: 'POST',
-                                    corpo: { revision: item.revision },
-                                  }),
-                                'Usina importada.',
-                              );
-                          }}
+                              .map((cliente) => (
+                                <option key={cliente.id} value={cliente.id}>
+                                  {cliente.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <Link to="/clientes">Cadastrar novo cliente</Link>
+                        <button
+                          disabled={busy || !clientesNovas[item.id]}
+                          onClick={() =>
+                            pedir({
+                              titulo: 'Importar como nova usina?',
+                              mensagem: (
+                                <p>
+                                  Importar <strong>{item.snapshot.name}</strong> como nova? Confirme que não
+                                  corresponde a um cadastro existente.
+                                </p>
+                              ),
+                              rotulo: 'Confirmar importação',
+                              acao: () =>
+                                void executar(
+                                  () =>
+                                    api(`/integrations/${integrationId}/discoveries/${item.id}/import`, {
+                                      metodo: 'POST',
+                                      corpo: { revision: item.revision, clientId: clientesNovas[item.id] },
+                                    }),
+                                  'Usina importada.',
+                                ),
+                            })
+                          }
                         >
                           Importar como nova
                         </button>
@@ -585,6 +791,7 @@ export function Usinas() {
           )}
         </section>
       )}
+      {dialogo}
     </div>
   );
 }

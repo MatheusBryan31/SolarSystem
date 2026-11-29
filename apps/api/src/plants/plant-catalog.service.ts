@@ -12,8 +12,11 @@ export class PlantCatalogService {
     now: Date,
     importNew = false,
     actorId: string | null = null,
+    clientId?: string,
   ) {
     const key = { integrationId, externalId: next.externalId };
+    if (await tx.plantSyncExclusion.findUnique({ where: { integrationId_externalId: key } }))
+      return 'reserved' as const;
     const link = await tx.plantExternalLink.findUnique({
       where: { integrationId_externalId: key },
       include: { plant: true },
@@ -33,10 +36,13 @@ export class PlantCatalogService {
       });
       return 'pending' as const;
     }
+    if (!clientId || !(await tx.client.findUnique({ where: { id: clientId }, select: { id: true } })))
+      throw new BadRequestException('Selecione um cliente responsável existente para importar a usina.');
     const sample = telemetry(next, null);
     const plant = await tx.plant.create({
       data: {
         origin: 'IMPORTED',
+        clientId,
         ...metadata(next),
         ...sample.fields,
         integrationId,
@@ -101,6 +107,8 @@ export class PlantCatalogService {
     if (!integration || !integration.enabled || integration.archivedAt)
       throw new BadRequestException('Integração indisponível para vinculação');
     const key = { integrationId: input.integrationId, externalId: input.externalId };
+    if (await tx.plantSyncExclusion.findUnique({ where: { integrationId_externalId: key } }))
+      throw new ConflictException('Identidade de usina excluída permanentemente.');
     const existing = await tx.plantExternalLink.findUnique({ where: { integrationId_externalId: key } });
     if (existing && existing.plantId !== plantId)
       throw new ConflictException(
@@ -169,6 +177,9 @@ export class PlantCatalogService {
     operation: string,
     details: unknown,
   ) {
-    await tx.plantAuditEvent.create({ data: { plantId, actorId, operation, details: json(details) } });
+    await tx.plantAuditEvent.create({
+      data: { plantId, actorId, operation, details: json(details) },
+      select: { id: true },
+    });
   }
 }

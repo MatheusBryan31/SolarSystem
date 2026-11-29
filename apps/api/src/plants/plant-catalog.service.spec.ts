@@ -21,6 +21,8 @@ const partial = (value: Record<string, unknown>): unknown => expect.objectContai
 describe('PlantCatalogService', () => {
   const service = new PlantCatalogService();
   const mock = {
+    client: { findUnique: jest.fn() },
+    plantSyncExclusion: { findUnique: jest.fn() },
     plantExternalLink: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
     plantDiscovery: { upsert: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     plant: { create: jest.fn(), update: jest.fn(), findUnique: jest.fn() },
@@ -50,9 +52,10 @@ describe('PlantCatalogService', () => {
     expect(mock.plant.create).not.toHaveBeenCalled();
     expect(mock.plantExternalLink.update).not.toHaveBeenCalled();
   });
-  it('importação confirmada cria a mesma entidade Plant, sem cliente inventado', async () => {
+  it('importação confirmada cria a mesma entidade Plant, com cliente responsável validado', async () => {
+    mock.client.findUnique.mockResolvedValue({ id: 'client' });
     mock.plant.create.mockResolvedValue({ id: 'new-uuid' });
-    await expect(service.apply(tx, 'integration', value, new Date(), true, 'admin')).resolves.toBe(
+    await expect(service.apply(tx, 'integration', value, new Date(), true, 'admin', 'client')).resolves.toBe(
       'imported',
     );
     expect(mock.plant.create).toHaveBeenCalledWith({

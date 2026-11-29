@@ -13,7 +13,7 @@ export const listarUsinasSchema = z.object({
 // Vínculo comercial é administrado pelo SolarSystem; nunca vem do adaptador.
 // Metadados manuais usam overrides. Telemetria continua exclusiva da fonte ativa.
 export const vincularClienteSchema = z.object({
-  clientId: z.string().uuid('clientId deve ser um UUID').nullable(), // null = desvincular
+  clientId: z.string().uuid('Selecione um cliente responsável válido'),
 });
 
 export type ListarUsinasDto = z.infer<typeof listarUsinasSchema>;
@@ -25,7 +25,7 @@ export const criarUsinaSchema = metadataSchema
   .extend({
     ...plantDetailsSchema.shape,
     state: brazilianStateSchema.nullable().optional(),
-    clientId: z.string().uuid().nullable().optional(),
+    clientId: z.string().uuid('Selecione um cliente responsável válido'),
   })
   .strict();
 export const editarUsinaSchema = metadataSchema

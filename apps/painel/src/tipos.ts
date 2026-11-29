@@ -65,6 +65,7 @@ export interface Integracao {
   revision: number;
   enabled: boolean;
   archivedAt: string | null;
+  lastSyncAt?: string | null;
 }
 export interface Descoberta {
   id: string;
