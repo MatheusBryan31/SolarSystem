@@ -110,6 +110,7 @@ async function main() {
         '--runInBand',
         'tenant-isolation',
         'integration-deletion',
+        'demo-plants',
         'plant-deletion',
       ],
       {

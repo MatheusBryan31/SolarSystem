@@ -6,6 +6,10 @@ import {
   type ProviderAdapter,
   type UsinaLida,
 } from '../provider.types';
+import { FUSO, MODO_USINAS_MANUAIS, NASCER, POR, arredondar, horaLocal, numeroDaChave } from './demo-solar';
+
+// Mantido para quem já importava daqui.
+export { horaLocal };
 
 /*
  * UM ADAPTADOR: a plataforma de DEMONSTRAÇÃO.
@@ -13,9 +17,6 @@ import {
  * o sistema sem depender de credenciais reais de nenhum fabricante.
  */
 
-const FUSO = 'America/Sao_Paulo';
-const NASCER = 6; // hora em que a geração começa
-const POR = 18; // hora em que termina
 const CIDADES = [
   ['Almenara', 'MG'],
   ['Rubim', 'MG'],
@@ -31,31 +32,6 @@ const NOMES = [
   'Clínica Vida',
   'Sítio Três Irmãos',
 ];
-
-// Número "aleatório" entre 0 e 1, mas DETERMINÍSTICO: a mesma chave sempre gera o mesmo número.
-// Assim a usina 3 tem sempre a mesma potência instalada, em toda sincronização.
-function numeroDaChave(chave: string): number {
-  let h = 2166136261; // algoritmo de hash FNV-1a
-  for (const letra of chave) {
-    h ^= letra.charCodeAt(0);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) / 4294967296;
-}
-
-// Hora local (ex.: 13.5 = 13h30) no fuso informado, independente do fuso do servidor
-export function horaLocal(data: Date, fuso: string): number {
-  const partes = new Intl.DateTimeFormat('en-GB', {
-    timeZone: fuso,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(data);
-  const valor = (tipo: string) => Number(partes.find((p) => p.type === tipo)?.value ?? 0);
-  return valor('hour') + valor('minute') / 60;
-}
-
-const arredondar = (n: number, casas: number) => Math.round(n * 10 ** casas) / 10 ** casas;
 
 export class DemoAdapter implements ProviderAdapter {
   readonly definicao: DefinicaoPlataforma = {
@@ -90,6 +66,9 @@ export class DemoAdapter implements ProviderAdapter {
 
   // eslint-disable-next-line @typescript-eslint/require-await
   async listarUsinas(credenciais: Credenciais, agora: Date): Promise<UsinaLida[]> {
+    // A integração das usinas cadastradas à mão não inventa usinas: quem lê as usinas
+    // vinculadas é o serviço de demonstração (ver DemoPlantsService).
+    if (credenciais.modo === MODO_USINAS_MANUAIS) return [];
     const semente = credenciais.semente?.trim() || 'solarsystem';
     const hora = horaLocal(agora, FUSO);
     // Ângulo do sol no céu: 0 no nascer, PI no pôr (fora desse intervalo, travado nas pontas)

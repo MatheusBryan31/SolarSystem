@@ -21,10 +21,13 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { listarUsinasSchema, type ListarUsinasDto } from '../plants/plants.schemas';
 import {
+  ativarDemonstracaoSchema,
   estadoIntegracaoSchema,
   importarDescobertaSchema,
+  type AtivarDemonstracaoDto,
   type EstadoIntegracaoDto,
 } from './integrations.schemas';
+import { DemoPlantsService } from './demo-plants.service';
 
 @Roles(Role.ADMIN, Role.OPERATOR) // cliente final não mexe em integrações
 @Controller()
@@ -32,7 +35,20 @@ export class IntegrationsController {
   constructor(
     private readonly integrationsService: IntegrationsService,
     private readonly registry: ProviderRegistry,
+    private readonly demoPlants: DemoPlantsService,
   ) {}
+
+  // Gera dados simulados (30 dias de histórico + leituras ao vivo) para uma usina sem fonte ativa.
+  @Post('plants/:id/demo')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  ativarDemonstracao(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(ativarDemonstracaoSchema)) input: AtivarDemonstracaoDto,
+    @CurrentUser() user: UsuarioAutenticado,
+  ) {
+    return this.demoPlants.ativar(id, input.revision, user);
+  }
 
   @Patch('integrations/:id')
   @Roles(Role.ADMIN)

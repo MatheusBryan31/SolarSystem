@@ -34,3 +34,5 @@ export const importarDescobertaSchema = z
   })
   .strict();
 export type EstadoIntegracaoDto = z.infer<typeof estadoIntegracaoSchema>;
+export const ativarDemonstracaoSchema = z.object({ revision: z.number().int().nonnegative() }).strict();
+export type AtivarDemonstracaoDto = z.infer<typeof ativarDemonstracaoSchema>;

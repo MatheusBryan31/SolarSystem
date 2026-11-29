@@ -35,6 +35,7 @@ Estados de monitoramento: UNLINKED, PAUSED, WAITING, STALE, ACTIVE. Não são no
 | POST `/integrations/:id/discoveries/:discoveryId/import` | ADMIN          | `revision` da descoberta; confirmação de novo cadastro                                       |
 | PATCH `/integrations/:id`                                | ADMIN          | `revision` e `enabled`, ou `archive: true` para arquivo definitivo                           |
 | DELETE `/integrations/:id`                               | ADMIN          | Sem corpo. Exclusão completa e auditada da integração; 204 após commit.                      |
+| POST `/plants/:id/demo`                                  | ADMIN          | `revision` da Plant. Gera dados simulados (30 dias + leituras atuais) para usina sem fonte.  |
 
 Consultas de usinas, vínculo de cliente, auth e ações existentes permanecem. A resposta de sync mantém `usinasSincronizadas`/`alertas` e acrescenta `descobertasPendentes`/`identidadesReservadas`: descobertas não contam como usinas. Não há autoimportação habilitada por padrão. Importações confirmadas são idempotentes pela identidade; não existe fusão automática de duplicatas já materializadas.
 
@@ -59,6 +60,24 @@ A transação Prisma usa o lock compartilhado do catálogo e `FOR UPDATE` na usi
 `SecurityAuditEvent` mantém UUID, nome salvo, ID e papel do responsável, horário UTC do banco e requestId, sem FK para a usina. Eventos operacionais `PlantAuditEvent` são apagados junto com ela. Auditorias de segurança anteriores continuam independentes.
 
 O trigger de AlertEvent continua impedindo UPDATE e DELETE comuns. A nova migration permite DELETE somente para a usina indicada em configuração local da transação, com `PLANT_DELETED` gravado pela própria transação e papel ADMIN/OPERATOR. Não desabilita triggers globalmente. E-mails em estado SENDING causam 409 até terminar o envio; os demais são bloqueados por linha para coordenar com o worker SKIP LOCKED. Nenhum e-mail é enviado pelos testes.
+
+### Histórico de migrations limpo
+
+Em 29/11/2026 foram removidas as três pastas vazias (`20261129010000_plant_deletion_audit`, `20261129020000_plant_deletion_approvals` e `20261129030000_plant_equipment_simplification`), que nunca tiveram `migration.sql`, nunca foram aplicadas e não eram rastreadas pelo git. Com isso, `npm run db:deploy -w apps/api` volta a funcionar sem a cópia temporária do histórico citada acima: o comando aplicou as 15 migrations do zero num PostgreSQL temporário, e `prisma migrate status` no banco principal informou "Database schema is up to date!". Os avisos anteriores sobre esses diretórios vazios valem só como registro histórico. Continue conferindo destino e backup antes de aplicar migrations em banco com dados.
+
+### Dados de demonstração para usinas manuais
+
+Toda leitura precisa de uma fonte (um vínculo com uma integração). `POST /api/plants/:id/demo` (somente ADMIN, corpo `{ "revision": n }`) liga uma usina sem fonte ativa a uma integração DEMO interna, chamada **Demonstração (usinas manuais)**, criada na primeira ativação e reaproveitada nas seguintes. Em **Usinas → Detalhes**, o botão "Gerar dados de demonstração" abre um modal de confirmação.
+
+- **Requisitos:** usina sem vínculo ativo, com potência instalada (kWp) maior que zero e `revision` atual. Integração de demonstração pausada retorna 409: reative-a em Configurações.
+- **O que é gerado:** 30 dias de histórico e a leitura atual, tudo numa transação. O histórico são intervalos de 15 minutos com sol, com `periodStartAt`/`periodEnergyKwh` sem sobreposição, que é o formato que os relatórios de energia somam. A soma dos intervalos de um dia é a energia do dia.
+- **Curva:** `demo-solar.ts` é determinístico: potência = 80% da capacidade × fator do dia (0,55 a 1,00, simula dias nublados) × seno entre 6h e 18h (America/Sao_Paulo). O acumulado total usa fórmula fechada, então histórico e leituras ao vivo se encaixam sem guardar estado.
+- **Ao vivo:** a integração é sincronizada pelo agendador ou pelo botão Sincronizar. No modo `usinas-manuais` (marcado nas credenciais cifradas) o sync lê as usinas vinculadas, com a capacidade delas, e completa os intervalos que faltam desde a última coleta, no máximo 30 dias.
+- **Simulado:** todas as medições têm `isSimulated = true`, como em qualquer integração DEMO (relatórios e alertas as tratam como simuladas).
+- **Desligar:** use Desvincular na lista de usinas. O histórico fica no vínculo desvinculado, e ativar de novo reativa o mesmo vínculo sem duplicar leituras. Para excluir a integração de demonstração é preciso desvincular antes as usinas manuais (regra da exclusão de integração).
+- **Auditoria:** evento `DEMO_ENABLE` na auditoria operacional da usina.
+
+Não há migration: usa apenas tabelas e colunas existentes. Cobertura: `apps/api/src/providers/demo/demo-solar.spec.ts`, `apps/api/test/demo-plants.e2e-spec.ts` (PostgreSQL isolado) e o teste de interface em `apps/painel/tests/catalogo.test.cjs`.
 
 ### Exclusão definitiva de integração
 

@@ -6,6 +6,7 @@ import { ErroDaPlataforma } from '../providers/provider.types';
 import { CredentialEncryption } from './credential-encryption';
 import { AlertsService } from '../alerts/alerts.service';
 import { PlantCatalogService } from '../plants/plant-catalog.service';
+import { DemoPlantsService } from './demo-plants.service';
 
 describe('Sincronização controlada do catálogo', () => {
   const db = {
@@ -20,12 +21,15 @@ describe('Sincronização controlada do catálogo', () => {
   const alerts = { avaliarUsinasTx: jest.fn() };
   const catalog = { apply: jest.fn() };
   const criptografia = new CredentialEncryption(Buffer.alloc(32, 5).toString('base64'));
+  // Integração comum: nunca no modo das usinas manuais.
+  const demoPlants = { ehModoManual: jest.fn(), lerUsinas: jest.fn(), completarPeriodos: jest.fn() };
   const service = new IntegrationsService(
     db as unknown as PrismaService,
     registry as unknown as ProviderRegistry,
     alerts as unknown as AlertsService,
     catalog as unknown as PlantCatalogService,
     criptografia,
+    demoPlants as unknown as DemoPlantsService,
   );
   const integration = {
     id: 'i',
