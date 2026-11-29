@@ -101,10 +101,12 @@ describe('PlantsService: cadastro, edição e desvinculação', () => {
     );
   });
   it('cadastra detalhes separados dos overrides e converte data civil para persistência', async () => {
+    db.client.findUnique.mockResolvedValue({ id: 'client' });
     db.plant.create.mockResolvedValue({ ...original, externalLinks: [] });
     await service.criar(
       {
         name: 'Usina nova',
+        clientId: 'client',
         street: 'Rua Solar',
         latitude: 0,
         longitude: 0,

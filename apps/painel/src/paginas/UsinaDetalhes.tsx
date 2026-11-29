@@ -1,12 +1,13 @@
 import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import { Feedback, Estado, mensagem, rotulo, Titulo, UFS, useDados } from '../componentes/Dados';
 
-import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
 
 import type { Usina } from '../tipos';
+import { CadastroCliente } from '../componentes/CadastroCliente';
 
 const fields = [
   ['name', 'Nome Usina', 'text'],
@@ -29,10 +30,23 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   const local = useLocation();
   const { usuario } = useAuth();
   const result = useDados<Usina>(nova ? null : `/plants/${id}`);
+  const confirmacao = useRef<HTMLDialogElement>(null);
+  const novoCliente = useRef<HTMLDialogElement>(null);
+  const [buscaCliente, setBuscaCliente] = useState('');
+  const [clienteOcupado, setClienteOcupado] = useState(false);
+  const [mostrarNovoCliente, setMostrarNovoCliente] = useState(false);
+  useEffect(() => {
+    if (mostrarNovoCliente) novoCliente.current?.showModal();
+  }, [mostrarNovoCliente]);
+  const [erroExclusao, setErroExclusao] = useState('');
+  const podeExcluir =
+    !nova && (usuario?.role === 'ADMIN' || usuario?.role === 'OPERATOR') && !!id && result.data?.id === id;
   const [values, setValues] = useState<Record<string, string>>({}),
     [original, setOriginal] = useState<Record<string, string>>({}),
     [cliente, setCliente] = useState(''),
-    [clientes, setClientes] = useState<{ id: string; name: string }[]>([]),
+    [clientes, setClientes] = useState<
+      { id: string; name: string; email?: string | null; document?: string | null }[]
+    >([]),
     [erro, setErro] = useState(''),
     [aviso, setAviso] = useState(
       local.state?.usinaCriada ? 'Usina cadastrada. Você pode revisar os dados abaixo.' : '',
@@ -72,7 +86,9 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   useEffect(() => {
     let active = true;
     if (staff)
-      void listarTudo<{ id: string; name: string }>('/clients')
+      void listarTudo<{ id: string; name: string; email?: string | null; document?: string | null }>(
+        '/clients',
+      )
         .then((data) => {
           if (active) setClientes(data);
         })
@@ -90,6 +106,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     setErro('');
     setAviso('');
     try {
+      if (nova && !cliente) throw new Error('Selecione um cliente responsável.');
       if ((nova || values.name !== original.name) && (values.name ?? '').trim().length < 2)
         throw new Error('Informe um nome com pelo menos 2 caracteres.');
       if (!!values.latitude !== !!values.longitude)
@@ -107,7 +124,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         if (!nova || value !== '')
           body[key] = value === '' ? null : type === 'number' ? Number(value) : value;
       }
-      if (nova) body.clientId = cliente || undefined;
+      if (nova) body.clientId = cliente;
       if (!nova && Object.keys(body).length === 1) throw new Error('Nenhuma informação alterada.');
       const saved = await api<Usina>(nova ? '/plants' : `/plants/${id}`, {
         metodo: nova ? 'POST' : 'PATCH',
@@ -149,6 +166,18 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
       result.reload();
     } catch (e) {
       setErro(mensagem(e));
+    } finally {
+      finalizar();
+    }
+  }
+  async function excluir() {
+    if (!podeExcluir || !confirmacao.current?.open || !iniciar('Excluindo usina...')) return;
+    setErroExclusao('');
+    try {
+      await api(`/plants/${id}`, { metodo: 'DELETE' });
+      navigate('/usinas', { replace: true, state: { usinaExcluida: true } });
+    } catch (error) {
+      setErroExclusao(mensagem(error));
     } finally {
       finalizar();
     }
@@ -252,22 +281,56 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
               </label>
             </fieldset>
             {nova && (
-              <label>
-                Cliente
-                <select disabled={busy} value={cliente} onChange={(e) => setCliente(e.target.value)}>
-                  <option value="">Sem vínculo</option>
-                  {clientes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="form-linha">
+                <label>
+                  Pesquisar cliente
+                  <input
+                    disabled={busy}
+                    type="search"
+                    value={buscaCliente}
+                    onChange={(e) => setBuscaCliente(e.target.value)}
+                    placeholder="Nome, e-mail ou CPF/CNPJ"
+                  />
+                </label>
+                <label>
+                  Cliente
+                  <select
+                    aria-label="Cliente responsável"
+                    required
+                    disabled={busy}
+                    value={cliente}
+                    onChange={(e) => setCliente(e.target.value)}
+                  >
+                    <option value="">Selecione um cliente responsável</option>
+                    {clientes
+                      .filter(
+                        (c) =>
+                          c.id === cliente ||
+                          [c.name, c.email, c.document].some((value) =>
+                            value
+                              ?.toLocaleLowerCase('pt-BR')
+                              .includes(buscaCliente.toLocaleLowerCase('pt-BR')),
+                          ),
+                      )
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <button type="button" disabled={busy} onClick={() => setMostrarNovoCliente(true)}>
+                  Cadastrar novo cliente
+                </button>
+              </div>
             )}
             {staff && (
               <div className="acoes-form">
-                <button className="botao" disabled={busy || (!nova && !alterado)}>
-                  {busy ? 'Salvando…' : 'Salvar usina'}
+                <button
+                  className={nova ? 'botao' : 'botao salvar-usina'}
+                  disabled={busy || (!nova && !alterado)}
+                >
+                  {processando === 'Salvando usina...' ? 'Salvando…' : 'Salvar usina'}
                 </button>
                 {nova ? (
                   <Link className="botao-secundario" to="/usinas">
@@ -304,7 +367,9 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
               <label>
                 Cliente responsável
                 <select disabled={busy} value={cliente} onChange={(e) => setCliente(e.target.value)}>
-                  <option value="">Sem vínculo</option>
+                  <option value="" disabled>
+                    Selecione um cliente responsável
+                  </option>
                   {clientes.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -313,7 +378,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                 </select>
               </label>
               <button
-                disabled={busy || cliente === (result.data.clientId ?? '')}
+                disabled={busy || !cliente || cliente === (result.data.clientId ?? '')}
                 onClick={() => void vincularCliente()}
               >
                 Atualizar cliente
@@ -325,6 +390,87 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
             leitura:{' '}
             {result.data.lastDataAt ? new Date(result.data.lastDataAt).toLocaleString('pt-BR') : 'Sem dados'}
           </p>
+        </section>
+      )}
+      {nova && staff && mostrarNovoCliente && (
+        <dialog
+          ref={novoCliente}
+          className="cartao confirmar-exclusao"
+          aria-labelledby="novo-cliente-titulo"
+          onClose={() => setMostrarNovoCliente(false)}
+          onCancel={(event) => {
+            if (clienteOcupado) event.preventDefault();
+          }}
+        >
+          <h2 id="novo-cliente-titulo">Cadastrar novo cliente</h2>
+          <CadastroCliente
+            onOcupado={setClienteOcupado}
+            onCancelar={() => novoCliente.current?.close()}
+            onCriado={(created) => {
+              setClientes((current) => [...current.filter((c) => c.id !== created.id), created]);
+              setCliente(created.id);
+              setErro('');
+              setBuscaCliente('');
+              novoCliente.current?.close();
+              setAviso(
+                `Cliente e conta cadastrados. ${created.firstAccess ?? 'O cliente pode definir a senha por Recuperar senha.'}`,
+              );
+            }}
+          />
+        </dialog>
+      )}
+      {podeExcluir && (
+        <section className="cartao">
+          <button
+            type="button"
+            className="botao excluir-usina"
+            disabled={busy}
+            onClick={() => {
+              setErroExclusao('');
+              confirmacao.current?.showModal();
+            }}
+          >
+            Excluir usina
+          </button>
+          <dialog
+            ref={confirmacao}
+            className="cartao confirmar-exclusao"
+            aria-labelledby="exclusao-titulo"
+            aria-describedby="exclusao-descricao"
+            onCancel={(e) => {
+              if (busy) e.preventDefault();
+            }}
+          >
+            <h2 id="exclusao-titulo">Excluir usina permanentemente?</h2>
+            <div id="exclusao-descricao">
+              <p>
+                Você está prestes a excluir a usina <strong>{result.data?.name}</strong>.
+              </p>
+              <p>
+                Esta operação removerá permanentemente a usina e todos os seus dados relacionados, incluindo
+                inversores, medições, alarmes, configurações e históricos.
+              </p>
+              <p>Essa ação não poderá ser desfeita.</p>
+              {(alterado || cliente !== (result.data?.clientId ?? '')) && (
+                <p role="alert">Existem alterações não salvas que serão descartadas ao excluir.</p>
+              )}
+            </div>
+            <Feedback erro={erroExclusao} />
+            {busy && <Carregamento mensagem={processando} />}
+            <div className="acoes-form">
+              <button type="button" autoFocus disabled={busy} onClick={() => confirmacao.current?.close()}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="botao excluir-usina"
+                disabled={busy}
+                onClick={() => void excluir()}
+              >
+                {busy ? 'Excluindo…' : 'Excluir definitivamente'}
+              </button>
+            </div>
+          </dialog>
         </section>
       )}
     </div>

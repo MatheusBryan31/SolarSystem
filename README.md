@@ -175,6 +175,10 @@ Na validação da Tarefa 03: **31 E2E e 26 unitários aprovados**, em Node 24.22
 
 ## Documentação
 
+- [Exclusão definitiva de usuários e clientes, permissões e backup](docs/EXCLUSAO_CONTAS_CLIENTES.md).
+
+- [Cadastro unificado de clientes, contas de acesso e responsável obrigatório por usina](docs/CADASTRO_UNIFICADO.md).
+
 - [Alarmes, notificações configuráveis, relatórios CSV/PDF e homologação](docs/ALARMES_RELATORIOS.md).
 - [Painel React operacional, integrações e testes de páginas](docs/PAINEL_OPERACIONAL.md).
 - [Revisão atual do núcleo da API, correções, testes e pendências](docs/NUCLEO_API.md).

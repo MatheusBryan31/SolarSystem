@@ -1,7 +1,14 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { deletePlant } from './delete-plant';
 import type { ListarUsinasDto } from './plants.schemas';
 import type {
   CriarUsinaDto,
@@ -32,6 +39,18 @@ export class PlantsService {
     private readonly prisma: PrismaService,
     private readonly catalog: PlantCatalogService,
   ) {}
+
+  async excluir(id: string, usuario: UsuarioAutenticado) {
+    if (usuario.role !== Role.ADMIN && usuario.role !== Role.OPERATOR)
+      throw new ForbiddenException('Exclusão permitida somente à equipe.');
+    await catalogTransaction(
+      this.prisma,
+      async (tx) => {
+        await deletePlant(tx, id, usuario);
+      },
+      { exclusaoDeUsina: true },
+    );
+  }
 
   async listar({ busca, status, pagina, porPagina }: ListarUsinasDto, usuario: UsuarioAutenticado) {
     const cliente = usuario.role === Role.CLIENT;
@@ -111,6 +130,7 @@ export class PlantsService {
   }
 
   async vincularCliente(id: string, clientId: string | null, usuario: UsuarioAutenticado) {
+    if (!clientId) throw new BadRequestException('A usina precisa de um cliente responsável.');
     await this.buscarPorId(id, usuario); // 404 se não existir
     if (clientId) {
       const cliente = await this.prisma.client.findUnique({ where: { id: clientId }, select: { id: true } });
@@ -128,6 +148,7 @@ export class PlantsService {
   }
 
   async criar(input: CriarUsinaDto, user: UsuarioAutenticado) {
+    if (!input.clientId) throw new BadRequestException('Selecione um cliente responsável.');
     const { clientId, ...fields } = input;
     const { metadata: overrides, details } = splitPlantFields(fields);
     checkCoordinates(details);

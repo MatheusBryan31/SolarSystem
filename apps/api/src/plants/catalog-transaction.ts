@@ -9,6 +9,7 @@ import { definirContextoDeAuditoria } from '../common/audit-transaction';
 export async function catalogTransaction<T>(
   prisma: PrismaService,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: { exclusaoDeUsina?: boolean; exclusaoDeConta?: boolean },
 ): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -18,10 +19,23 @@ export async function catalogTransaction<T>(
           await tx.$queryRaw`SELECT pg_advisory_xact_lock(7419260301::bigint)::text`;
           return work(tx);
         },
-        { maxWait: 10000, timeout: 15000 },
+        { maxWait: 10000, timeout: options?.exclusaoDeConta ? 60000 : 15000 },
       );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if ((options?.exclusaoDeUsina || options?.exclusaoDeConta) && error.code === 'P2003') {
+          throw new ConflictException('Dependência inesperada. A exclusão foi cancelada com segurança.');
+        }
+        if ((options?.exclusaoDeUsina || options?.exclusaoDeConta) && error.code === 'P2028')
+          throw new ConflictException(
+            'A exclusão não foi concluída. Recarregue o cadastro e tente novamente.',
+          );
+        if (
+          (options?.exclusaoDeUsina || options?.exclusaoDeConta) &&
+          error.code === 'P2010' &&
+          ['55P03', '40P01', '40001', '57014'].includes(String(error.meta?.code))
+        )
+          throw new ConflictException('Operação concorrente. Recarregue a usina e tente novamente.');
         if (error.code === 'P2003')
           throw new BadRequestException('Referência inexistente ou alterada durante a operação');
         if (error.code === 'P2025') throw new NotFoundException('Registro não encontrado');

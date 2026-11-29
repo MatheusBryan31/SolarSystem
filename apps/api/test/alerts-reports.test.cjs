@@ -9,6 +9,7 @@ async function history(db, until = target) {
   for (const dir of fs
     .readdirSync(root)
     .filter((dir) => /^\d/.test(dir) && dir < until)
+    .filter((dir) => fs.existsSync(path.join(root, dir, 'migration.sql')))
     .sort())
     await db.exec(fs.readFileSync(path.join(root, dir, 'migration.sql'), 'utf8'));
 }

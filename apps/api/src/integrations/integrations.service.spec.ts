@@ -131,7 +131,7 @@ describe('Sincronização controlada do catálogo', () => {
   });
   it('importação exige revisar a versão atual da descoberta', async () => {
     db.plantDiscovery.findFirst.mockResolvedValue({ id: 'd', revision: 2, resolvedAt: null });
-    await expect(service.importar('i', 'd', 1, 'admin')).rejects.toThrow(ConflictException);
+    await expect(service.importar('i', 'd', 1, 'admin', 'client')).rejects.toThrow(ConflictException);
     expect(catalog.apply).not.toHaveBeenCalled();
   });
 });

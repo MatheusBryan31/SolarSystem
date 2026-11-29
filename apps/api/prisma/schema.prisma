@@ -21,6 +21,8 @@ model SecurityAuditEvent {
   entityType String   @map("entity_type")
   entityId   String   @map("entity_id")
   actorId    String?  @map("actor_id")
+  plantName  String?  @map("plant_name")
+  actorRole  Role?    @map("actor_role")
   requestId  String?  @map("request_id")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -103,10 +105,11 @@ model Integration {
   updatedAt   DateTime     @updatedAt @map("updated_at")
   alerts      Alert[]
 
-  plants        Plant[]
-  externalLinks PlantExternalLink[]
-  discoveries   PlantDiscovery[]
-  inverters     Inverter[]
+  plants         Plant[]
+  externalLinks  PlantExternalLink[]
+  discoveries    PlantDiscovery[]
+  inverters      Inverter[]
+  syncExclusions PlantSyncExclusion[]
 
   @@map("integrations")
 }
@@ -212,6 +215,16 @@ model Inverter {
   @@map("inverters")
 }
 
+// Reserva técnica sem histórico operacional ou referência à usina removida.
+model PlantSyncExclusion {
+  integrationId String      @map("integration_id")
+  externalId    String      @map("external_id")
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Restrict)
+
+  @@id([integrationId, externalId])
+  @@map("plant_sync_exclusions")
+}
+
 model PlantExternalLink {
   id             String         @id @default(uuid())
   plantId        String         @map("plant_id")
@@ -285,15 +298,18 @@ model PlantDiscovery {
 }
 
 model PlantAuditEvent {
-  id        String   @id @default(uuid())
-  plantId   String   @map("plant_id")
-  actorId   String?  @map("actor_id")
-  operation String
-  details   Json
-  createdAt DateTime @default(now()) @map("created_at")
-  plant     Plant    @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  id          String   @id @default(uuid())
+  /// Identificador histórico imutável, preservado após a exclusão da usina.
+  plantId     String   @map("plant_id")
+  livePlantId String?  @map("live_plant_id")
+  actorId     String?  @map("actor_id")
+  operation   String
+  details     Json
+  createdAt   DateTime @default(now()) @map("created_at")
+  plant       Plant?   @relation(fields: [livePlantId], references: [id], onDelete: SetNull, onUpdate: Restrict)
 
   @@index([plantId, createdAt])
+  @@index([livePlantId])
   @@map("plant_audit_events")
 }
 

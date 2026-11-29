@@ -27,11 +27,12 @@ describe('UsersService', () => {
     $transaction: jest.fn(),
     user: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
       count: jest.fn(),
       create: jest.fn<Promise<unknown>, [ArgsEscrita]>(),
       update: jest.fn<Promise<unknown>, [ArgsEscrita]>(),
     },
-    client: { findUnique: jest.fn() },
+    client: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -92,28 +93,32 @@ describe('UsersService', () => {
   });
 
   describe('atualizar', () => {
-    it.each([
-      { active: false },
-      { active: true },
-      { role: Role.ADMIN },
-      { email: 'novo@teste.com' },
-      { clientId: CLIENTE_ID, role: Role.CLIENT },
-    ])('revoga sessões ao alterar acesso/identidade: %j', async (changes) => {
-      prismaFalso.user.findUnique.mockResolvedValue({
-        id: OUTRO_ID,
-        role: Role.OPERATOR,
-        clientId: null,
-        active: changes.active === true ? false : true,
-        email: 'antigo@teste.com',
-      });
-      prismaFalso.client.findUnique.mockResolvedValue({ id: CLIENTE_ID });
-      await service.atualizar(OUTRO_ID, changes, admin);
-      expect(prismaFalso.user.update.mock.calls[0][0].data).toMatchObject({
-        sessionVersion: { increment: 1 },
-        passwordResetDigest: null,
-        passwordResetExpiresAt: null,
-      });
+    it('não transforma uma conta da equipe em CLIENT por um segundo fluxo', async () => {
+      prismaFalso.user.findUnique.mockResolvedValue({ id: OUTRO_ID, role: Role.OPERATOR, clientId: null });
+      await expect(
+        service.atualizar(OUTRO_ID, { role: Role.CLIENT, clientId: CLIENTE_ID }, admin),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prismaFalso.user.update).not.toHaveBeenCalled();
     });
+    it.each([{ active: false }, { active: true }, { role: Role.ADMIN }, { email: 'novo@teste.com' }])(
+      'revoga sessões ao alterar acesso/identidade: %j',
+      async (changes) => {
+        prismaFalso.user.findUnique.mockResolvedValue({
+          id: OUTRO_ID,
+          role: Role.OPERATOR,
+          clientId: null,
+          active: changes.active === true ? false : true,
+          email: 'antigo@teste.com',
+        });
+        prismaFalso.client.findUnique.mockResolvedValue({ id: CLIENTE_ID });
+        await service.atualizar(OUTRO_ID, changes, admin);
+        expect(prismaFalso.user.update.mock.calls[0][0].data).toMatchObject({
+          sessionVersion: { increment: 1 },
+          passwordResetDigest: null,
+          passwordResetExpiresAt: null,
+        });
+      },
+    );
     it('edição de nome não revoga sessão nem modifica perfil', async () => {
       prismaFalso.user.findUnique.mockResolvedValue({
         id: OUTRO_ID,
@@ -170,7 +175,7 @@ describe('UsersService', () => {
       expect(prismaFalso.user.update.mock.calls[0][0].data.active).toBe(false);
     });
 
-    it('desvincula o cliente quando o usuário deixa de ser CLIENT', async () => {
+    it('preserva a conta CLIENT vinculada', async () => {
       prismaFalso.user.findUnique.mockResolvedValue({
         id: OUTRO_ID,
         role: Role.CLIENT,
@@ -178,9 +183,10 @@ describe('UsersService', () => {
       });
       prismaFalso.user.update.mockResolvedValue({ id: OUTRO_ID });
 
-      await service.atualizar(OUTRO_ID, { role: Role.OPERATOR }, admin);
-
-      expect(prismaFalso.user.update.mock.calls[0][0].data.clientId).toBeNull();
+      await expect(service.atualizar(OUTRO_ID, { role: Role.OPERATOR }, admin)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(prismaFalso.user.update).not.toHaveBeenCalled();
     });
 
     it('responde 404 para usuário inexistente', async () => {

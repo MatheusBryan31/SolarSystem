@@ -16,6 +16,7 @@ import { AuthService } from '../src/auth/auth.service';
 import { PasswordService } from '../src/auth/password.service';
 import { NOME_DO_COOKIE } from '../src/auth/sessao-cookie';
 import { ClientsController } from '../src/clients/clients.controller';
+import { AccountDeletionService } from '../src/accounts/account-deletion.service';
 import { ClientsService } from '../src/clients/clients.service';
 import { configurarHttp } from '../src/config/http';
 import { IntegrationsController } from '../src/integrations/integrations.controller';
@@ -74,17 +75,20 @@ const routes: Rota[] = [
   },
   { method: 'get', path: '/auth/me', allowed: todos, status: 200 },
   { method: 'get', path: '/users', allowed: admin, status: 200 },
+  { method: 'delete', path: '/users/:id', allowed: equipe, status: 204 },
   { method: 'get', path: '/users/:id', allowed: admin, status: 200 },
   { method: 'post', path: '/users', allowed: admin, status: 201, body: { name: 'Teste', email, senha } },
   { method: 'patch', path: '/users/:id', allowed: admin, status: 200, body: { name: 'Teste' } },
   { method: 'get', path: '/clients', allowed: todos, status: 200 },
   { method: 'get', path: '/clients/:id', allowed: todos, status: 200 },
-  { method: 'post', path: '/clients', allowed: equipe, status: 201, body: { name: 'Teste' } },
+  { method: 'post', path: '/clients', allowed: equipe, status: 201, body: { name: 'Teste', email } },
   { method: 'patch', path: '/clients/:id', allowed: equipe, status: 200, body: { name: 'Teste' } },
-  { method: 'delete', path: '/clients/:id', allowed: admin, status: 204 },
+  { method: 'post', path: '/clients/:id/first-access', allowed: equipe, status: 202 },
+  { method: 'delete', path: '/clients/:id', allowed: equipe, status: 204 },
   { method: 'get', path: '/plants', allowed: todos, status: 200 },
   { method: 'get', path: '/plants/:id', allowed: todos, status: 200 },
-  { method: 'post', path: '/plants', allowed: equipe, status: 201, body: { name: 'Teste' } },
+  { method: 'delete', path: '/plants/:id', allowed: equipe, status: 204 },
+  { method: 'post', path: '/plants', allowed: equipe, status: 201, body: { name: 'Teste', clientId: id } },
   {
     method: 'patch',
     path: '/plants/:id',
@@ -211,7 +215,7 @@ const routes: Rota[] = [
     path: '/integrations/:id/discoveries/:discoveryId/import',
     allowed: admin,
     status: 201,
-    body: { revision: 0 },
+    body: { revision: 0, clientId: id },
   },
 ];
 
@@ -228,6 +232,7 @@ const controllers = [
   UsersController,
 ];
 const services = [
+  AccountDeletionService,
   AlertConfiguration,
   ReportsService,
   AppService,

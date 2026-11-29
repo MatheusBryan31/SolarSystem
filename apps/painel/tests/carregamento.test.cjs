@@ -195,6 +195,8 @@ test('usina mantém indicador, trata erro de rede, permite tentar novamente e pr
     }
   });
   await page.getByLabel('Nome Usina', { exact: true }).fill('Usina Nova');
+  await page.getByLabel('Cliente responsável', { exact: true }).selectOption('c1');
+  assert.equal(await page.getByRole('button', { name: 'Excluir usina' }).count(), 0);
   await duplicar(page.locator('form'));
   await status(page, 'Salvando usina...').waitFor();
   assert.equal(total('/plants', 'POST'), 1);
@@ -217,11 +219,81 @@ test('usina mantém indicador, trata erro de rede, permite tentar novamente e pr
   assert.equal(await status(page, 'Salvando usina...').count(), 0);
 });
 
+test('exclusão exige confirmação, mantém o foco ao cancelar e atualiza a lista após 204', async (t) => {
+  const pendente = espera();
+  let excluida = false;
+  let tentativas = 0;
+  const { page, total } = await abrir(t, 'usinas/p1', async (route, p, method) => {
+    if (p === '/api/plants/p1' && method === 'DELETE') {
+      if (++tentativas === 1) {
+        await route.fulfill({
+          status: 409,
+          json: { message: 'Dependência inesperada. Tente novamente.' },
+        });
+      } else {
+        await pendente.promise;
+        excluida = true;
+        await route.fulfill({ status: 204 });
+      }
+      return true;
+    }
+    if (p === '/api/plants' && method === 'GET' && excluida) {
+      await route.fulfill({ json: envelope([]) });
+      return true;
+    }
+  });
+  const abrirDialogo = page.getByRole('button', { name: 'Excluir usina', exact: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.getByLabel('Nome Usina', { exact: true }).fill('Nome não salvo');
+  await abrirDialogo.click();
+  await page.getByText('Existem alterações não salvas', { exact: false }).waitFor();
+  const dialogo = page.getByRole('dialog', { name: 'Excluir usina permanentemente?' });
+  const cancelar = dialogo.getByRole('button', { name: 'Cancelar' });
+  const confirmar = dialogo.getByRole('button', { name: 'Excluir definitivamente' });
+  assert.equal(await cancelar.evaluate((el) => el === document.activeElement), true);
+  await dialogo.getByText('Essa ação não poderá ser desfeita.').waitFor();
+  await accessibility(page, 'confirmação da exclusão de usina no mobile');
+  await cancelar.click();
+  assert.equal(await abrirDialogo.evaluate((el) => el === document.activeElement), true);
+  assert.equal(total('/plants/p1', 'DELETE'), 0);
+  await abrirDialogo.click();
+  await confirmar.click();
+  await dialogo.getByRole('alert').filter({ hasText: 'Dependência inesperada' }).waitFor();
+  await confirmar.evaluate((el) => {
+    el.click();
+    el.click();
+  });
+  await dialogo.getByRole('status').filter({ hasText: 'Excluindo usina...' }).waitFor();
+  assert.equal(await dialogo.getByRole('button', { name: 'Excluindo…', exact: true }).isDisabled(), true);
+  assert.equal(await cancelar.isDisabled(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await dialogo.isVisible(), true);
+  pendente.resolve();
+  await page.waitForURL('**/usinas');
+  await status(page, 'Usina excluída com sucesso.').waitFor();
+  await page.getByText('Nenhuma usina cadastrada.').waitFor();
+  assert.equal(await page.getByText(usina.name, { exact: true }).count(), 0);
+  assert.equal(total('/plants/p1', 'DELETE'), 2);
+});
+
+for (const role of ['CLIENT']) {
+  test(`detalhes ocultam a exclusão para ${role}`, async (t) => {
+    const { page } = await abrir(t, 'usinas/p1', async (route, p) => {
+      if (p === '/api/auth/me') {
+        await route.fulfill({ json: { ...usuario, role } });
+        return true;
+      }
+    });
+    await page.getByRole('heading', { name: usina.name }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Excluir usina' }).count(), 0);
+  });
+}
+
 for (const fluxo of [
   {
     rota: 'clientes',
     abrir: 'Novo cliente',
-    campos: { Nome: 'Cliente Novo' },
+    campos: { Nome: 'Cliente Novo', 'E-mail': 'cliente-novo@example.test' },
     botao: 'Salvar',
     endpoint: '/clients',
     texto: 'Salvando cliente...',
@@ -270,7 +342,14 @@ for (const fluxo of [
     await page.getByRole('button', { name: fluxo.botao, exact: true }).click();
     await status(page, fluxo.texto).waitFor();
     gates[1].resolve();
-    await status(page, fluxo.rota.startsWith('inversores') ? 'Inversor salvo.' : 'Cadastro salvo.').waitFor();
+    await status(
+      page,
+      fluxo.rota.startsWith('inversores')
+        ? 'Inversor salvo.'
+        : fluxo.rota === 'clientes'
+          ? 'Cadastro concluído.'
+          : 'Cadastro salvo.',
+    ).waitFor();
     assert.equal(await status(page, fluxo.texto).count(), 0);
   });
 }
@@ -453,4 +532,205 @@ test('geração e exportação do relatório têm esperas independentes, erro e 
   await page.getByRole('button', { name: 'Exportar relatório PDF', exact: true }).click();
   assert.equal((await download).suggestedFilename(), 'solarsystem-month.pdf');
   await status(page, 'Download do relatório iniciado.').waitFor();
+});
+
+test('OPERATOR confirma e exclui diretamente', async (t) => {
+  const { page, total } = await abrir(t, 'usinas/p1', async (route, p, method) => {
+    if (p === '/api/auth/me') {
+      await route.fulfill({ json: { ...usuario, role: 'OPERATOR' } });
+      return true;
+    }
+    if (p === '/api/plants/p1' && method === 'DELETE') {
+      await route.fulfill({ status: 204 });
+      return true;
+    }
+  });
+  await page.getByRole('button', { name: 'Excluir usina', exact: true }).click();
+  assert.equal(total('/plants/p1', 'DELETE'), 0);
+  await page.getByRole('button', { name: 'Excluir definitivamente' }).click();
+  await page.waitForURL('**/usinas');
+  assert.equal(total('/plants/p1', 'DELETE'), 1);
+});
+
+for (const scenario of [
+  { rota: 'clientes', role: 'ADMIN', target: 'Cliente Teste', id: 'c1', cliente: true },
+  { rota: 'clientes', role: 'OPERATOR', target: 'Cliente Teste', id: 'c1', cliente: true },
+  { rota: 'usuarios', role: 'ADMIN', target: 'Técnico Teste', id: 'op1', cliente: false },
+  { rota: 'usuarios', role: 'ADMIN', target: 'Conta Cliente Teste', id: 'cli1', cliente: true },
+]) {
+  test(`${scenario.role} exclui ${scenario.target} com confirmação, cancelamento, erro e envio único`, async (t) => {
+    const gate = espera();
+    let deleted = false,
+      attempts = 0;
+    const base = scenario.rota === 'usuarios' ? '/users' : '/clients';
+    const rows =
+      base === '/users'
+        ? [
+            { id: 'admin', name: 'Conta Admin', role: 'ADMIN', active: true },
+            { id: 'op1', name: 'Técnico Teste', role: 'OPERATOR', active: true },
+            {
+              id: 'cli1',
+              name: 'Conta Cliente Teste',
+              role: 'CLIENT',
+              active: true,
+              clientId: 'c1',
+              client: { id: 'c1', name: 'Cliente Teste' },
+            },
+          ]
+        : [{ id: 'c1', name: 'Cliente Teste' }];
+    const { page, total } = await abrir(t, scenario.rota, async (route, p, method) => {
+      if (p === '/api/auth/me') {
+        await route.fulfill({ json: { ...usuario, role: scenario.role } });
+        return true;
+      }
+      if (p === '/api' + base && method === 'GET') {
+        await route.fulfill({ json: envelope(rows.filter((row) => !deleted || row.id !== scenario.id)) });
+        return true;
+      }
+      if (p === '/api' + base + '/' + scenario.id && method === 'DELETE') {
+        if (++attempts === 1)
+          await route.fulfill({ status: 409, json: { message: 'Operação concorrente. Tente novamente.' } });
+        else {
+          await gate.promise;
+          deleted = true;
+          await route.fulfill({ status: 204 });
+        }
+        return true;
+      }
+    });
+    const row = page.getByRole('listitem').filter({ hasText: scenario.target });
+    const remove = row.getByRole('button', {
+      name: base === '/users' ? 'Excluir' : 'Excluir cliente',
+      exact: true,
+    });
+    if (base === '/users') {
+      await page.getByText('Conta Admin', { exact: true }).waitFor();
+      assert.equal(
+        await page
+          .getByRole('listitem')
+          .filter({ hasText: 'Conta Admin' })
+          .getByRole('button', { name: 'Excluir', exact: true })
+          .count(),
+        0,
+      );
+    }
+    await remove.click();
+    const dialog = page.getByRole('dialog', {
+      name: scenario.cliente ? 'Excluir cliente permanentemente?' : 'Excluir usuário permanentemente?',
+    });
+    const cancel = dialog.getByRole('button', { name: 'Cancelar' });
+    assert.equal(await cancel.evaluate((el) => el === document.activeElement), true);
+    await dialog.getByText(scenario.cliente ? 'Cliente Teste' : scenario.target, { exact: true }).waitFor();
+    await dialog
+      .getByText(
+        scenario.cliente ? 'A conta CLIENT, o cadastro do cliente' : 'A conta OPERATOR, suas credenciais',
+        { exact: false },
+      )
+      .waitFor();
+    await page.setViewportSize({ width: 320, height: 768 });
+    await accessibility(page, 'exclusão definitiva de cadastro no mobile');
+    await cancel.click();
+    assert.equal(total(base + '/' + scenario.id, 'DELETE'), 0);
+    assert.equal(await remove.evaluate((el) => el === document.activeElement), true);
+    await remove.click();
+    const confirm = dialog.getByRole('button', { name: 'Excluir definitivamente' });
+    await confirm.click();
+    await dialog.getByRole('alert').filter({ hasText: 'Operação concorrente' }).waitFor();
+    await confirm.evaluate((el) => {
+      el.click();
+      el.click();
+    });
+    await dialog.getByRole('status').filter({ hasText: 'Excluindo' }).waitFor();
+    assert.equal(await cancel.isDisabled(), true);
+    assert.equal(await dialog.getByRole('button', { name: 'Excluindo…' }).isDisabled(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await dialog.isVisible(), true);
+    gate.resolve();
+    await status(
+      page,
+      scenario.cliente
+        ? 'Cliente, conta e dados vinculados excluídos permanentemente.'
+        : 'Usuário excluído permanentemente.',
+    ).waitFor();
+    await row.waitFor({ state: 'detached' });
+    assert.equal(total(base + '/' + scenario.id, 'DELETE'), 2);
+    if (base === '/users') await page.getByText('Conta Admin', { exact: true }).waitFor();
+  });
+}
+
+test('CLIENT não recebe ação de excluir cliente', async (t) => {
+  const { page } = await abrir(t, 'clientes', async (route, p) => {
+    if (p === '/api/auth/me') {
+      await route.fulfill({ json: { ...usuario, role: 'CLIENT' } });
+      return true;
+    }
+  });
+  await page.getByRole('heading', { name: 'Clientes', exact: true }).waitFor();
+  await page.getByText('Cliente Teste', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Excluir cliente', exact: true }).count(), 0);
+});
+
+test('cadastro unificado dentro da usina preserva rascunho, trata duplicidade e seleciona o novo cliente', async (t) => {
+  const gate = espera();
+  let attempts = 0;
+  const { page, total } = await abrir(t, 'usinas/cadastro', async (route, p, method) => {
+    if (p === '/api/clients' && method === 'POST') {
+      if (++attempts === 1)
+        await route.fulfill({ status: 409, json: { message: 'Este e-mail já está cadastrado.' } });
+      else {
+        await gate.promise;
+        await route.fulfill({
+          status: 201,
+          json: {
+            id: 'c2',
+            name: 'Cliente novo',
+            email: 'novo@example.test',
+            firstAccess: 'Conta CLIENT criada. Utilize Recuperar senha.',
+          },
+        });
+      }
+      return true;
+    }
+    if (p === '/api/plants' && method === 'POST') {
+      assert.equal(route.request().postDataJSON().clientId, 'c2');
+      assert.equal(route.request().postDataJSON().name, 'Rascunho preservado');
+      assert.equal(route.request().postDataJSON().street, 'Rua preservada');
+      await route.fulfill({ json: usina });
+      return true;
+    }
+  });
+  await page.getByLabel('Nome Usina', { exact: true }).fill('Rascunho preservado');
+  await page.getByLabel('Logradouro', { exact: true }).fill('Rua preservada');
+  await page
+    .locator('form')
+    .evaluate((el) => el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  await page.getByRole('alert').filter({ hasText: 'Selecione um cliente responsável.' }).waitFor();
+  assert.equal(total('/plants', 'POST'), 0);
+  await page.getByRole('button', { name: 'Cadastrar novo cliente', exact: true }).click();
+  let dialog = page.getByRole('dialog', { name: 'Cadastrar novo cliente' });
+  await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  assert.equal(await page.getByLabel('Nome Usina', { exact: true }).inputValue(), 'Rascunho preservado');
+  await page.getByRole('button', { name: 'Cadastrar novo cliente', exact: true }).click();
+  dialog = page.getByRole('dialog', { name: 'Cadastrar novo cliente' });
+  await dialog.getByLabel('Nome', { exact: true }).fill('Cliente novo');
+  await dialog.getByLabel('E-mail', { exact: true }).fill('novo@example.test');
+  await dialog.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await dialog.getByRole('alert').filter({ hasText: 'e-mail já está cadastrado' }).waitFor();
+  await duplicar(dialog.locator('form'));
+  await dialog.getByRole('status').filter({ hasText: 'Salvando cliente...' }).waitFor();
+  assert.equal(total('/clients', 'POST'), 2);
+  assert.equal(await dialog.getByRole('button', { name: 'Cancelar' }).isDisabled(), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.isVisible(), true);
+  await page.setViewportSize({ width: 320, height: 768 });
+  await accessibility(page, 'cadastro unificado no modal mobile');
+  gate.resolve();
+  await page.getByRole('status').filter({ hasText: 'Cliente e conta cadastrados.' }).waitFor();
+  assert.equal(await page.getByLabel('Cliente responsável', { exact: true }).inputValue(), 'c2');
+  assert.equal(await page.getByLabel('Logradouro', { exact: true }).inputValue(), 'Rua preservada');
+  await page.getByLabel('Pesquisar cliente', { exact: true }).fill('Teste');
+  assert.equal(await page.getByLabel('Cliente responsável', { exact: true }).locator('option').count(), 3);
+  await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
+  await page.waitForURL('**/usinas/p1');
+  assert.equal(total('/plants', 'POST'), 1);
 });

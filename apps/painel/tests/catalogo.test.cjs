@@ -18,7 +18,11 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('dialog', (dialog) => dialog.accept());
+  // Confirmações usam modal da página; qualquer diálogo nativo é regressão.
+  page.on('dialog', (dialog) => {
+    errors.push(`diálogo nativo inesperado: ${dialog.message()}`);
+    void dialog.dismiss();
+  });
   const plants = [];
   const integration = {
     id: 'integration',
@@ -48,7 +52,7 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
     if (pathname === '/api/auth/me')
       data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
     else if (pathname === '/api/alerts') data = envelope([]);
-    else if (pathname === '/api/clients') data = envelope([]);
+    else if (pathname === '/api/clients') data = envelope([{ id: 'c1', name: 'Cliente do catálogo' }]);
     else if (pathname === '/api/integrations') {
       integrationReads++;
       data = [integration];
@@ -109,6 +113,7 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   await cadastrar.click();
   await page.waitForURL('**/usinas/cadastro');
   await page.getByLabel('Nome Usina', { exact: true }).fill('Minha usina');
+  await page.getByLabel('Cliente responsável', { exact: true }).selectOption('c1');
   await page.getByLabel('Potência instalada (kWp)', { exact: true }).fill('25');
   await page.getByLabel('Início da operação', { exact: true }).fill('2020-01-01');
   await page.getByLabel('Latitude', { exact: true }).fill('-91');
@@ -155,6 +160,15 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
   await page.getByLabel('Cadastro existente', { exact: true }).selectOption('plant');
   await page.getByRole('button', { name: 'Vincular existente', exact: true }).click();
+  const confirmarVinculo = page.getByRole('dialog', { name: 'Vincular a cadastro existente?' });
+  await confirmarVinculo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await confirmarVinculo.waitFor({ state: 'detached' });
+  assert.equal(plants[0].integrationId, null);
+  await page.getByRole('button', { name: 'Vincular existente', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Vincular a cadastro existente?' })
+    .getByRole('button', { name: 'Confirmar vínculo', exact: true })
+    .click();
   await page.getByText('Vínculo criado sem duplicar o cadastro.').waitFor();
   assert.equal(plants.length, 1);
   assert.equal(plants[0].name, 'Minha usina');
@@ -189,5 +203,242 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   await page.waitForURL('**/usinas/cadastro');
   assert.equal(await page.locator('#navegacao-principal a[aria-current="page"]').count(), 1);
   assert.equal(await page.locator('main').evaluate((el) => document.activeElement === el), true);
+  assert.deepEqual(errors, []);
+});
+
+test('React: sincroniza em Configurações e importa descobertas em lote com falha parcial', async (t) => {
+  const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
+  const server = await createServer({
+    root: path.resolve(__dirname, '..'),
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
+  });
+  await server.listen();
+  t.after(() => server.close());
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('dialog', (dialog) => {
+    errors.push(`diálogo nativo inesperado: ${dialog.message()}`);
+    void dialog.dismiss();
+  });
+  const integration = {
+    id: 'integration',
+    name: 'Conta DEMO lote',
+    provider: 'DEMO',
+    enabled: true,
+    archivedAt: null,
+    revision: 0,
+    lastSyncAt: null,
+  };
+  const snapshot = (name) => ({ name, city: null, state: null, capacityKwp: 10 });
+  const todas = ['A', 'B', 'C'].map((letra) => ({
+    id: `d${letra}`,
+    integrationId: integration.id,
+    externalId: `00${letra}`,
+    revision: 0,
+    observedAt: new Date().toISOString(),
+    snapshot: snapshot(`Usina ${letra}`),
+  }));
+  let pendentes = [];
+  let syncs = 0;
+  const importacoes = [];
+  const envelope = (itens) => ({ itens, total: itens.length, pagina: 1, porPagina: 100 });
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    let data;
+    let status = 200;
+    if (pathname === '/api/auth/me')
+      data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
+    else if (pathname === '/api/alerts') data = envelope([]);
+    else if (pathname === '/api/alerts/notification-settings')
+      data = {
+        enabled: false,
+        recipients: [],
+        statuses: [],
+        revision: 0,
+        workerEnabled: false,
+        smtpConfigured: false,
+      };
+    else if (pathname === '/api/alerts/notifications') data = envelope([]);
+    else if (pathname === '/api/providers') data = [];
+    else if (pathname === '/api/clients') data = envelope([{ id: 'c1', name: 'Cliente do lote' }]);
+    else if (pathname === '/api/plants') data = envelope([]);
+    else if (pathname === '/api/integrations') data = [integration];
+    else if (pathname === '/api/integrations/integration/sync' && method === 'POST') {
+      syncs++;
+      pendentes = [...todas];
+      integration.lastSyncAt = new Date().toISOString();
+      data = { usinasSincronizadas: 0, descobertasPendentes: pendentes.length };
+    } else if (pathname === '/api/integrations/integration/discoveries') data = envelope(pendentes);
+    else if (pathname.endsWith('/import') && method === 'POST') {
+      const id = pathname.split('/').at(-2);
+      const body = route.request().postDataJSON();
+      importacoes.push({ id, ...body });
+      if (id === 'dB') {
+        status = 409;
+        data = { message: 'Descoberta alterada.' };
+      } else {
+        pendentes = pendentes.filter((item) => item.id !== id);
+        status = 201;
+        data = { plantId: `plant-${id}`, alreadyResolved: false };
+      }
+    } else throw new Error(`Chamada inesperada: ${method} ${pathname}`);
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  const port = server.httpServer.address().port;
+  const origem = `http://127.0.0.1:${port}`;
+
+  // Item 3: sincronizar direto da tela de Configurações
+  await page.goto(`${origem}/configuracoes`);
+  await page.getByText('Nenhuma coleta realizada.').waitFor();
+  await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
+  await page
+    .getByRole('status')
+    .filter({ hasText: 'Coleta concluída: 0 usina(s) atualizada(s), 3 descoberta(s) pendente(s).' })
+    .waitFor();
+  assert.equal(syncs, 1);
+  await page.getByText(/Última coleta:/).waitFor();
+  await page.getByRole('link', { name: 'Revisar 3 descoberta(s) em Usinas' }).click();
+  await page.waitForURL('**/usinas');
+
+  // Item 2: importação em lote com uma falha no meio
+  await page.getByLabel('Integração', { exact: true }).selectOption('integration');
+  const lote = page.getByRole('group', { name: 'Importação em lote' });
+  await lote.waitFor();
+  assert.equal(await lote.getByRole('button', { name: /Importar selecionadas/ }).isDisabled(), true);
+  await lote.getByRole('checkbox', { name: /Selecionar todas/ }).check();
+  await lote.getByLabel('Cliente das selecionadas').selectOption('c1');
+  const importar = lote.getByRole('button', { name: 'Importar selecionadas (3)', exact: true });
+  await importar.click();
+  let dialogo = page.getByRole('dialog', { name: 'Importar 3 usina(s) como novas?' });
+  await dialogo.getByText('Cliente do lote').waitFor();
+  await dialogo.getByText('Usina C').waitFor();
+  await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await dialogo.waitFor({ state: 'detached' });
+  assert.equal(importacoes.length, 0);
+  await importar.click();
+  dialogo = page.getByRole('dialog', { name: 'Importar 3 usina(s) como novas?' });
+  await dialogo.getByRole('button', { name: 'Confirmar importação de 3', exact: true }).click();
+  await page
+    .getByRole('alert')
+    .filter({ hasText: '2 importada(s); 1 não importada(s): Usina B (Descoberta alterada.)' })
+    .waitFor();
+  assert.deepEqual(
+    importacoes.map((item) => [item.id, item.clientId, item.revision]),
+    [
+      ['dA', 'c1', 0],
+      ['dB', 'c1', 0],
+      ['dC', 'c1', 0],
+    ],
+  );
+  await page.getByText('Usina B', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Usina A', { exact: true }).count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('React: exclui integração em modal, mostra erro da API e oferece exclusão também para arquivadas', async (t) => {
+  const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
+  const server = await createServer({
+    root: path.resolve(__dirname, '..'),
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
+  });
+  await server.listen();
+  t.after(() => server.close());
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('dialog', (dialog) => {
+    errors.push(`diálogo nativo inesperado: ${dialog.message()}`);
+    void dialog.dismiss();
+  });
+  const base = { provider: 'DEMO', enabled: true, archivedAt: null, revision: 0, lastSyncAt: null };
+  let contas = [
+    { ...base, id: 'ativa', name: 'Conta ativa', _count: { plants: 2 } },
+    { ...base, id: 'arquivada', name: 'Conta arquivada', enabled: false, archivedAt: '2026-01-01T00:00:00Z' },
+  ];
+  const exclusoes = [];
+  const envelope = (itens) => ({ itens, total: itens.length, pagina: 1, porPagina: 100 });
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const method = route.request().method();
+    let data;
+    let status = 200;
+    if (pathname === '/api/auth/me')
+      data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
+    else if (pathname === '/api/alerts') data = envelope([]);
+    else if (pathname === '/api/alerts/notification-settings')
+      data = {
+        enabled: false,
+        recipients: [],
+        statuses: [],
+        revision: 0,
+        workerEnabled: false,
+        smtpConfigured: false,
+      };
+    else if (pathname === '/api/alerts/notifications') data = envelope([]);
+    else if (pathname === '/api/providers') data = [];
+    else if (pathname === '/api/plants') data = envelope([]);
+    else if (pathname === '/api/integrations' && method === 'GET') data = contas;
+    else if (pathname.startsWith('/api/integrations/') && method === 'DELETE') {
+      const id = pathname.split('/').at(-1);
+      exclusoes.push(id);
+      if (exclusoes.length === 1) {
+        status = 409;
+        data = {
+          message:
+            'Há usinas de cadastro manual vinculadas a esta integração: Casa. Desvincule-as antes de excluir.',
+        };
+      } else {
+        contas = contas.filter((conta) => conta.id !== id);
+        await route.fulfill({ status: 204 });
+        return;
+      }
+    } else throw new Error(`Chamada inesperada: ${method} ${pathname}`);
+    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  const port = server.httpServer.address().port;
+  await page.goto(`http://127.0.0.1:${port}/configuracoes`);
+
+  const ativa = page.locator('article.linha-config').filter({ hasText: 'Conta ativa' });
+  const arquivada = page.locator('article.linha-config').filter({ hasText: 'Conta arquivada' });
+  await ativa.waitFor();
+  // Integração arquivada: sem Sincronizar/Pausar/Arquivar, mas com Excluir.
+  assert.equal(await arquivada.getByRole('button', { name: 'Sincronizar', exact: true }).count(), 0);
+  assert.equal(await arquivada.getByRole('button', { name: 'Arquivar integração', exact: true }).count(), 0);
+  await arquivada.getByRole('button', { name: 'Excluir integração', exact: true }).waitFor();
+
+  // Cancelar não chama a API.
+  await ativa.getByRole('button', { name: 'Excluir integração', exact: true }).click();
+  let dialogo = page.getByRole('dialog', { name: 'Excluir integração permanentemente?' });
+  await dialogo.getByText('Essa ação não poderá ser desfeita.').waitFor();
+  await dialogo.getByText(/2 com vínculo ativo/).waitFor();
+  await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await dialogo.waitFor({ state: 'detached' });
+  assert.deepEqual(exclusoes, []);
+
+  // Erro da API (409) aparece e a integração continua na lista.
+  await ativa.getByRole('button', { name: 'Excluir integração', exact: true }).click();
+  dialogo = page.getByRole('dialog', { name: 'Excluir integração permanentemente?' });
+  await dialogo.getByRole('button', { name: 'Excluir definitivamente', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Desvincule-as antes de excluir.' }).waitFor();
+  assert.deepEqual(exclusoes, ['ativa']);
+  await ativa.waitFor();
+
+  // Nova tentativa com sucesso (204): a integração some e o aviso aparece.
+  await ativa.getByRole('button', { name: 'Excluir integração', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Excluir integração permanentemente?' })
+    .getByRole('button', { name: 'Excluir definitivamente', exact: true })
+    .click();
+  await page.getByRole('status').filter({ hasText: 'Integração excluída.' }).waitFor();
+  await ativa.waitFor({ state: 'detached' });
+  assert.deepEqual(exclusoes, ['ativa', 'ativa']);
   assert.deepEqual(errors, []);
 });

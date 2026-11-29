@@ -1,4 +1,7 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { hash } from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
+import { PasswordService } from '../auth/password.service';
 import { Prisma, Role } from '@prisma/client';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { ehViolacaoDeUnicidade, relancarErroDeReferencia } from '../common/prisma-errors';
@@ -8,7 +11,10 @@ import type { AtualizarClienteDto, CriarClienteDto, ListarClientesDto } from './
 
 @Injectable()
 export class ClientsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly senhas: PasswordService,
+  ) {}
 
   async listar({ busca, pagina, porPagina }: ListarClientesDto, usuario: UsuarioAutenticado) {
     const where: Prisma.ClientWhereInput = {};
@@ -32,7 +38,17 @@ export class ClientsService {
       this.prisma.client.count({ where }),
       this.prisma.client.findMany({
         where,
-        select: { id: true, name: true },
+        select:
+          usuario.role === Role.CLIENT
+            ? { id: true, name: true }
+            : {
+                id: true,
+                name: true,
+                email: true,
+                document: true,
+                phone: true,
+                users: { where: { role: Role.CLIENT }, select: { id: true, email: true, active: true } },
+              },
         orderBy: { name: 'asc' },
         skip: (pagina - 1) * porPagina,
         take: porPagina,
@@ -57,6 +73,9 @@ export class ClientsService {
         phone: true,
         createdAt: true,
         updatedAt: true,
+        ...(usuario?.role === Role.CLIENT
+          ? {}
+          : { users: { where: { role: Role.CLIENT }, select: { id: true, email: true, active: true } } }),
       },
     });
     if (!cliente) throw new NotFoundException('Cliente não encontrado');
@@ -64,11 +83,43 @@ export class ClientsService {
   }
 
   async criar(dados: CriarClienteDto) {
+    if (!dados.email) throw new BadRequestException('Informe o e-mail da conta de acesso');
+    const email = dados.email.trim().toLowerCase();
+    // Segredo aleatório desconhecido: o acesso só será possível após definir a senha.
+    const passwordHash = await hash(randomBytes(48).toString('base64url'), 12);
     try {
-      return await transacaoComAuditoria(this.prisma, (tx) => tx.client.create({ data: dados }));
+      const cliente = await transacaoComAuditoria(this.prisma, async (tx) => {
+        // Mesmo lock de todos os escritores de contas; cobre e-mails ainda inexistentes.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(7419260302::bigint)::text`;
+        if (
+          (await tx.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } })) ||
+          (await tx.client.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } }))
+        )
+          throw new ConflictException('Este e-mail já está cadastrado. Revise a conta existente.');
+        const created = await tx.client.create({ data: { ...dados, email } });
+        await tx.user.create({
+          data: {
+            name: dados.name,
+            email,
+            passwordHash,
+            role: Role.CLIENT,
+            active: true,
+            clientId: created.id,
+          },
+          select: { id: true },
+        });
+        return created;
+      });
+      // O envio é independente do commit. Reenvio/recuperação não criam outra conta.
+      this.senhas.solicitar(email);
+      return {
+        ...cliente,
+        firstAccess:
+          'Conta CLIENT criada. As instruções de primeiro acesso serão solicitadas por e-mail. Se não chegarem, utilize Recuperar senha ou solicite o reenvio.',
+      };
     } catch (erro) {
       if (ehViolacaoDeUnicidade(erro)) {
-        throw new ConflictException('Já existe um cliente com este CPF/CNPJ');
+        throw new ConflictException('Já existe um cadastro com este e-mail ou CPF/CNPJ');
       }
       relancarErroDeReferencia(erro);
     }
@@ -77,33 +128,66 @@ export class ClientsService {
   async atualizar(id: string, dados: AtualizarClienteDto) {
     await this.buscarPorId(id); // garante 404 se não existir
     try {
-      return await transacaoComAuditoria(this.prisma, (tx) =>
-        tx.client.update({ where: { id }, data: dados }),
-      );
+      return await transacaoComAuditoria(this.prisma, async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(7419260302::bigint)::text`;
+        const accounts = await tx.user.findMany({
+          where: { clientId: id, role: Role.CLIENT },
+          select: { id: true },
+        });
+        if (accounts.length > 1)
+          throw new ConflictException('Cliente com múltiplas contas. Revisão administrativa necessária.');
+        if (accounts.length && dados.email === null)
+          throw new BadRequestException('A conta de acesso precisa de um e-mail.');
+        if (
+          dados.email &&
+          ((await tx.user.findFirst({
+            where: {
+              email: { equals: dados.email, mode: 'insensitive' },
+              id: { notIn: accounts.map((account) => account.id) },
+            },
+          })) ||
+            (await tx.client.findFirst({
+              where: { email: { equals: dados.email, mode: 'insensitive' }, id: { not: id } },
+            })))
+        )
+          throw new ConflictException('Este e-mail já está cadastrado.');
+        if (accounts.length && (dados.name !== undefined || dados.email !== undefined))
+          await tx.user.update({
+            where: { id: accounts[0].id },
+            data: {
+              ...(dados.name !== undefined ? { name: dados.name } : {}),
+              ...(dados.email
+                ? {
+                    email: dados.email,
+                    sessionVersion: { increment: 1 },
+                    passwordResetDigest: null,
+                    passwordResetExpiresAt: null,
+                  }
+                : {}),
+            },
+          });
+        return tx.client.update({ where: { id }, data: dados });
+      });
     } catch (erro) {
       if (ehViolacaoDeUnicidade(erro)) {
-        throw new ConflictException('Já existe um cliente com este CPF/CNPJ');
+        throw new ConflictException('Já existe um cadastro com este e-mail ou CPF/CNPJ');
       }
       relancarErroDeReferencia(erro);
     }
   }
 
-  async remover(id: string) {
-    try {
-      await transacaoComAuditoria(this.prisma, async (tx) => {
-        // FOR UPDATE também bloqueia novos vínculos por FK até o commit.
-        const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM clients WHERE id = ${id} FOR UPDATE`;
-        if (!rows.length) throw new NotFoundException('Cliente não encontrado');
-        const users = await tx.user.count({ where: { clientId: id } });
-        const plants = await tx.plant.count({ where: { clientId: id } });
-        if (users || plants)
-          throw new ConflictException(
-            'Cliente possui usuários ou usinas vinculados. Revise os vínculos antes de excluir.',
-          );
-        await tx.client.delete({ where: { id } });
-      });
-    } catch (erro) {
-      relancarErroDeReferencia(erro);
-    }
+  async primeiroAcesso(id: string) {
+    await this.buscarPorId(id);
+    const accounts = await this.prisma.user.findMany({
+      where: { clientId: id, role: Role.CLIENT, active: true },
+      select: { email: true },
+    });
+    if (accounts.length !== 1)
+      throw new ConflictException('É necessária uma única conta CLIENT ativa para enviar as instruções.');
+    this.senhas.solicitar(accounts[0].email);
+    return {
+      message:
+        'Solicitação recebida. O link é temporário e de uso único; verifique também o spam. Um link ainda válido pode ser reutilizado até expirar.',
+    };
   }
 }
