@@ -168,7 +168,7 @@ test('painel recupera sessão, reautentica na rota anterior e confirma logout', 
     }),
     401,
   );
-  await page.getByRole('button', { name: 'Saindo...' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Encerrando sessão...' }).waitFor();
   liberarLogout.resolve();
   await page.waitForURL('**/login');
   await page.reload();

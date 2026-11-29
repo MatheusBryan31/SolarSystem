@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import { Feedback, Estado, mensagem, rotulo, Titulo, UFS, useDados } from '../componentes/Dados';
 
 import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react';
@@ -22,6 +23,7 @@ const fields = [
   ['longitude', 'Longitude', 'number'],
 ] as const;
 export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
+  const { ocupado: busy, mensagem: processando, iniciar, finalizar } = useOperacao();
   const { id } = useParams();
   const navigate = useNavigate();
   const local = useLocation();
@@ -34,8 +36,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     [erro, setErro] = useState(''),
     [aviso, setAviso] = useState(
       local.state?.usinaCriada ? 'Usina cadastrada. Você pode revisar os dados abaixo.' : '',
-    ),
-    [busy, setBusy] = useState(false);
+    );
   const staff = usuario?.role !== 'CLIENT';
   const alterado = Object.keys(values).some((key) => values[key] !== original[key]);
   const limites: Record<string, InputHTMLAttributes<HTMLInputElement>> = {
@@ -85,7 +86,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (busy || !staff) return;
-    setBusy(true);
+    if (!iniciar('Salvando usina...')) return;
     setErro('');
     setAviso('');
     try {
@@ -118,7 +119,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     } catch (error) {
       setErro(mensagem(error));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   function campo([key, label, type]: (typeof fields)[number]) {
@@ -140,7 +141,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   }
   async function vincularCliente() {
     if (busy || !staff || cliente === (result.data?.clientId ?? '')) return;
-    setBusy(true);
+    if (!iniciar('Atualizando cliente da usina...')) return;
     setErro('');
     try {
       await api(`/plants/${id}/client`, { metodo: 'PATCH', corpo: { clientId: cliente || null } });
@@ -149,7 +150,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   if (nova && !staff) return <p role="alert">Cadastro permitido somente à equipe.</p>;
@@ -165,6 +166,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         )}
       </Titulo>
       <Estado {...result} />
+      {busy && <Carregamento mensagem={processando} />}
       <Feedback erro={erro} />
       <Feedback aviso={aviso} />
       {(nova || result.data) && (

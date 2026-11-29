@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import { PainelEdicao, Feedback, Estado, Paginacao, rotulo, useDados } from '../componentes/Dados';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -37,6 +38,7 @@ interface VinculoHistorico {
 }
 
 export function Usinas() {
+  const { ocupado: busy, mensagem: processando, iniciar, finalizar } = useOperacao();
   const { usuario } = useAuth();
   const staff = usuario?.role !== 'CLIENT';
   const admin = usuario?.role === 'ADMIN';
@@ -55,7 +57,6 @@ export function Usinas() {
   const [destinos, setDestinos] = useState<Record<string, string>>({});
   const [editor, setEditor] = useState<Editor | null>(null);
   const [historico, setHistorico] = useState<{ plant: Usina; itens: VinculoHistorico[] } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
 
@@ -102,8 +103,8 @@ export function Usinas() {
     };
   }, [integrationId]);
 
-  async function executar(work: () => Promise<unknown>, sucesso: string) {
-    setBusy(true);
+  async function executar(work: () => Promise<unknown>, sucesso: string, texto = 'Atualizando usinas...') {
+    if (!iniciar(texto)) return;
     setErro('');
     setAviso('');
     try {
@@ -120,7 +121,7 @@ export function Usinas() {
         e instanceof Error ? e.message : 'Não foi possível concluir. Recarregue antes de tentar novamente.',
       );
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   function editar(plant: Usina) {
@@ -161,6 +162,7 @@ export function Usinas() {
           corpo: { ...values, revision: plant.revision, useRemote: editor.useRemote },
         }),
       'Cadastro salvo.',
+      'Salvando usina...',
     );
   }
   const integration = integracoes.find((item) => item.id === integrationId);
@@ -189,6 +191,7 @@ export function Usinas() {
           </button>
         </p>
       )}
+      {busy && <Carregamento mensagem={processando} />}
       <Feedback aviso={aviso} />
       {editor && (
         <PainelEdicao titulo={`Editar dados principais de ${editor.plant.name}`}>
@@ -299,7 +302,7 @@ export function Usinas() {
             </button>
           )}
         </div>
-        {loading && <p role="status">Carregando usinas…</p>}
+        {loading && !busy && <Carregamento mensagem="Carregando usinas..." />}
         {!loading && !erro && !usinas.length && (
           <p className="estado-vazio">
             {busca || status ? 'Nenhuma usina encontrada com estes filtros.' : 'Nenhuma usina cadastrada.'}
@@ -340,13 +343,13 @@ export function Usinas() {
                 <button
                   disabled={busy}
                   onClick={() => {
-                    setBusy(true);
+                    if (!iniciar('Carregando vínculos...')) return;
                     void api<VinculoHistorico[]>(`/plants/${plant.id}/external-links`)
                       .then((itens) => setHistorico({ plant, itens }))
                       .catch((e: unknown) =>
                         setErro(e instanceof Error ? e.message : 'Falha ao consultar vínculos'),
                       )
-                      .finally(() => setBusy(false));
+                      .finally(() => finalizar());
                   }}
                 >
                   Ver vínculos
@@ -463,6 +466,7 @@ export function Usinas() {
                   void executar(
                     () => api(`/integrations/${integrationId}/sync`, { metodo: 'POST' }),
                     'Coleta concluída. Revise as descobertas pendentes.',
+                    'Sincronizando integração...',
                   )
                 }
               >
@@ -572,7 +576,7 @@ export function Usinas() {
               </li>
             ))}
           </ul>
-          {carregandoDescobertas && <p role="status">Carregando descobertas…</p>}
+          {carregandoDescobertas && !busy && <Carregamento mensagem="Carregando descobertas..." />}
           {integrationId && !carregandoDescobertas && !erro && !descobertas.length && (
             <p>
               Sem descobertas pendentes. Identidades desvinculadas continuam reservadas e não são importadas

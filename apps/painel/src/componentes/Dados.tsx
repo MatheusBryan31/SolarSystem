@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, listarTudo } from '../api';
 import type { Pagina, Usina } from '../tipos';
+import { Carregamento } from './Carregamento';
 
 export function useCatalogoUsinas() {
   const [data, setData] = useState<Pagina<Usina> | null>(null),
@@ -55,14 +56,20 @@ export function useDados<T>(path: string | null) {
   }, [path, version]);
   return { data, erro, loading, reload: () => setVersion((n) => n + 1) };
 }
-export function Estado({ loading, erro, reload }: { loading: boolean; erro: string; reload: () => void }) {
+export function Estado({
+  loading,
+  erro,
+  reload,
+  texto = 'Carregando dados...',
+}: {
+  loading: boolean;
+  erro: string;
+  reload: () => void;
+  texto?: string;
+}) {
   return (
     <>
-      {loading && (
-        <p className="estado-carregando" role="status">
-          Carregando dados…
-        </p>
-      )}
+      {loading && <Carregamento mensagem={texto} />}
       {erro && (
         <div className="erro" role="alert">
           {erro}{' '}

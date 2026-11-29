@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import {
   rotulo,
   PainelEdicao,
@@ -28,6 +29,7 @@ interface Inversor {
   lastCommunicationAt: string | null;
 }
 export function Inversores() {
+  const { ocupado: busy, mensagem: processando, iniciar, finalizar } = useOperacao();
   const [params, setParams] = useSearchParams();
   const plant = params.get('usina') ?? '';
   const { usuario } = useAuth();
@@ -43,13 +45,13 @@ export function Inversores() {
     [serial, setSerial] = useState(''),
     [reason, setReason] = useState(''),
     [erro, setErro] = useState(''),
-    [busy, setBusy] = useState(false),
     [aviso, setAviso] = useState('');
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (!editor) return;
-    setBusy(true);
+    if (!iniciar('Salvando inversor...')) return;
     setErro('');
+    setAviso('');
     try {
       await api(`/plants/${plant}/inverters${editor.id ? `/${editor.id}` : ''}`, {
         metodo: editor.id ? 'PATCH' : 'POST',
@@ -67,14 +69,15 @@ export function Inversores() {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   async function arquivar(e: FormEvent) {
     e.preventDefault();
     if (!archive) return;
-    setBusy(true);
+    if (!iniciar('Arquivando inversor...')) return;
     setErro('');
+    setAviso('');
     try {
       await api(`/plants/${plant}/inverters/${archive.id}`, {
         metodo: 'DELETE',
@@ -86,7 +89,7 @@ export function Inversores() {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   return (
@@ -113,6 +116,7 @@ export function Inversores() {
               setEditor(null);
               setArchive(null);
               setErro('');
+              setAviso('');
             }}
           >
             <option value="">Selecione a usina</option>
@@ -135,6 +139,7 @@ export function Inversores() {
       <Estado {...result} />
       {!plant && <p className="estado-vazio">Selecione uma usina para consultar ou cadastrar inversores.</p>}
       {!plant && <p>Selecione uma usina para consultar os equipamentos.</p>}
+      {busy && <Carregamento mensagem={processando} />}
       <Feedback erro={erro} />
       <Feedback aviso={aviso} />
       {editor && (

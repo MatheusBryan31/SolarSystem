@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { api } from '../api';
 import {
@@ -11,6 +11,7 @@ import {
   useCatalogoUsinas,
 } from '../componentes/Dados';
 import type { Pagina, Usina } from '../tipos';
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 interface Reading {
   id: string;
   measuredAt: string;
@@ -40,7 +41,7 @@ export function Relatorios() {
     [path, setPath] = useState<string | null>(null),
     [pagina, setPagina] = useState(1),
     [formError, setFormError] = useState('');
-  const [exportando, setExportando] = useState(false);
+  const { ocupado: exportando, mensagem: processamentoExportacao, iniciar, finalizar } = useOperacao();
   const [aviso, setAviso] = useState('');
   const choices = useCatalogoUsinas(),
     selected = useDados<Usina>(plant ? `/plants/${plant}` : null);
@@ -50,11 +51,19 @@ export function Relatorios() {
   const result = useDados<Pagina<Reading> | { buckets: Bucket[] }>(
     path ? `${path}${period === 'history' ? `&pagina=${pagina}&porPagina=100` : ''}` : null,
   );
+  useEffect(() => {
+    if (result.data) setAviso('Relatório gerado.');
+  }, [result.data]);
   function consultar(e: FormEvent) {
     e.preventDefault();
+    if (result.loading) return;
     setFormError('');
     setAviso('');
-    if (new Date(start + 'Z') >= new Date(end + 'Z')) {
+    if (
+      !Number.isFinite(new Date(start + 'Z').getTime()) ||
+      !Number.isFinite(new Date(end + 'Z').getTime()) ||
+      new Date(start + 'Z') >= new Date(end + 'Z')
+    ) {
       setFormError('O fim deve ser posterior ao início.');
       return;
     }
@@ -80,8 +89,9 @@ export function Relatorios() {
   const rows = result.data ? ('itens' in result.data ? result.data.itens : result.data.buckets) : [];
   async function baixar(formato: 'pdf' | 'csv') {
     if (!path) return;
-    setExportando(true);
+    if (!iniciar(`Exportando relatório ${formato.toUpperCase()}...`)) return;
     setFormError('');
+    setAviso('');
     try {
       const blob = await api<Blob>(path.replace('/reports?', `/reports/${formato}?`), { binario: true });
       const url = URL.createObjectURL(blob);
@@ -94,7 +104,7 @@ export function Relatorios() {
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Não foi possível exportar');
     } finally {
-      setExportando(false);
+      finalizar();
     }
   }
   function exportar() {
@@ -151,7 +161,7 @@ export function Relatorios() {
     <div className="catalogo-usinas">
       <Titulo titulo="Relatórios" />
       <section className="cartao">
-        <form className="catalogo-form" onSubmit={consultar}>
+        <form className="catalogo-form" onSubmit={consultar} aria-busy={result.loading}>
           <label>
             Usina
             <select
@@ -279,10 +289,14 @@ export function Relatorios() {
           </p>
         </details>
       </section>
-      <Estado {...choices} />
-      <Estado {...selected} />
-      <Estado {...sources} />
-      <Estado {...result} />
+      {(choices.loading || selected.loading || sources.loading) && (
+        <Carregamento mensagem="Carregando opções do relatório..." />
+      )}
+      <Estado {...choices} loading={false} />
+      <Estado {...selected} loading={false} />
+      <Estado {...sources} loading={false} />
+      <Estado {...result} texto="Gerando relatório..." />
+      {exportando && <Carregamento mensagem={processamentoExportacao} />}
       <Feedback erro={formError} aviso={aviso} />
       {!plant && (
         <p className="estado-vazio">Selecione uma usina e o intervalo para consultar as medições.</p>

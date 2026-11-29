@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import {
   rotulo,
   PainelEdicao,
@@ -16,14 +17,14 @@ import { useAuth } from '../auth';
 
 import type { Alerta, Pagina } from '../tipos';
 export function Alarmes() {
+  const { ocupado: busy, mensagem: processando, iniciar, finalizar } = useOperacao();
   const { usuario } = useAuth();
   const [status, setStatus] = useState(''),
     [tipo, setTipo] = useState(''),
     [pagina, setPagina] = useState(1),
     [busca, setBusca] = useState(''),
     [erro, setErro] = useState(''),
-    [aviso, setAviso] = useState(''),
-    [busy, setBusy] = useState(false);
+    [aviso, setAviso] = useState('');
   const result = useDados<Pagina<Alerta>>(
     `/alerts?pagina=${pagina}&porPagina=20${status ? `&status=${status}` : ''}${tipo ? `&type=${tipo}` : ''}`,
   );
@@ -37,7 +38,7 @@ export function Alarmes() {
   async function resolver(e: React.FormEvent) {
     e.preventDefault();
     if (!resolve) return;
-    setBusy(true);
+    if (!iniciar('Resolvendo alarme...')) return;
     setErro('');
     setAviso('');
     try {
@@ -49,11 +50,11 @@ export function Alarmes() {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   async function reconhecer(item: Alerta) {
-    setBusy(true);
+    if (!iniciar('Reconhecendo alarme...')) return;
     setErro('');
     setAviso('');
     try {
@@ -63,7 +64,7 @@ export function Alarmes() {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   return (
@@ -132,6 +133,7 @@ export function Alarmes() {
         )}
       </section>
       <Estado {...result} />
+      {busy && <Carregamento mensagem={processando} />}
       <Feedback erro={erro} aviso={aviso} />
       {result.data && (
         <section className="cartao">

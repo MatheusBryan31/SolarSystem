@@ -11,13 +11,19 @@ import { Cadastros } from './paginas/Cadastros';
 import { Alarmes } from './paginas/Alarmes';
 import { Relatorios } from './paginas/Relatorios';
 import { Configuracoes } from './paginas/Configuracoes';
+import { Carregamento } from './componentes/Carregamento';
 
 // O MAPA DO PAINEL: qual endereço mostra qual tela
 export function App() {
   const { usuario, carregando, erroDeSessao, verificarSessao } = useAuth();
   const local = useLocation();
 
-  if (carregando) return <div className="tela-cheia">Carregando...</div>;
+  if (carregando)
+    return (
+      <main className="tela-cheia" aria-busy="true">
+        <Carregamento mensagem="Verificando sua sessão..." tela />
+      </main>
+    );
   if (local.pathname === '/recuperar-senha') return <RecuperarSenha />;
   if (local.pathname === '/redefinir-senha') {
     return (

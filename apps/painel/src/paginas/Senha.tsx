@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api';
@@ -6,12 +7,12 @@ import { useAuth } from '../auth';
 export function RecuperarSenha() {
   const [mensagem, setMensagem] = useState('');
   const [erro, setErro] = useState('');
-  const [enviando, setEnviando] = useState(false);
+  const { ocupado: enviando, mensagem: processando, iniciar, finalizar } = useOperacao();
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const email = new FormData(evento.currentTarget).get('email');
-    setEnviando(true);
+    if (!iniciar('Enviando instruções...')) return;
     setErro('');
     try {
       const resposta = await api<{ message: string }>('/auth/password/forgot', {
@@ -22,7 +23,7 @@ export function RecuperarSenha() {
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : 'Não foi possível enviar a solicitação.');
     } finally {
-      setEnviando(false);
+      finalizar();
     }
   }
 
@@ -40,6 +41,7 @@ export function RecuperarSenha() {
                 <input name="email" type="email" autoComplete="username" required disabled={enviando} />
               </span>
             </label>
+            {enviando && <Carregamento mensagem={processando} />}
             {erro && (
               <p role="alert" className="erro">
                 {erro}
@@ -62,7 +64,7 @@ export function FormularioSenha({ redefinir = false }: { redefinir?: boolean }) 
     redefinir ? new URLSearchParams(window.location.hash.slice(1)).get('token') : null,
   );
   const [erro, setErro] = useState('');
-  const [enviando, setEnviando] = useState(false);
+  const { ocupado: enviando, mensagem: processando, iniciar, finalizar } = useOperacao();
   const [concluido, setConcluido] = useState(false);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export function FormularioSenha({ redefinir = false }: { redefinir?: boolean }) 
       return;
     }
     setErro('');
-    setEnviando(true);
+    if (!iniciar('Atualizando senha...')) return;
     try {
       if (token) await auth.redefinirSenha(token, novaSenha);
       else await auth.alterarSenha(String(dados.get('senhaAtual')), novaSenha);
@@ -96,7 +98,7 @@ export function FormularioSenha({ redefinir = false }: { redefinir?: boolean }) 
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : 'Não foi possível atualizar a senha.');
     } finally {
-      setEnviando(false);
+      finalizar();
     }
   }
 
@@ -159,6 +161,7 @@ export function FormularioSenha({ redefinir = false }: { redefinir?: boolean }) 
               />
             </span>
           </label>
+          {enviando && <Carregamento mensagem={processando} />}
           {erro && (
             <p role="alert" className="erro">
               {erro}

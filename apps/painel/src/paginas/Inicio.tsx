@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { Carregamento } from '../componentes/Carregamento';
 import { listarTudo } from '../api';
 import { useAuth } from '../auth';
 import { Icone, type NomeIcone } from '../componentes/Icone';
@@ -60,12 +61,7 @@ export function Inicio() {
         </button>
       </div>
     );
-  if (!usinas)
-    return (
-      <div className="carregando" role="status">
-        Carregando dados das usinas...
-      </div>
-    );
+  if (!usinas) return <Carregamento mensagem="Carregando dados das usinas..." />;
 
   // ===== Os números (calculados a partir das usinas) =====
   const capacidadeTotal = soma(usinas, (u) => u.capacityKwp);

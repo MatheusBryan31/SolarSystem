@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from './Carregamento';
 import { Feedback } from './Dados';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
@@ -24,6 +25,10 @@ interface Policy {
   revision: number;
 }
 export function AlertSettings() {
+  const notificacoes = useOperacao();
+  const politica = useOperacao();
+  const [erroPolitica, setErroPolitica] = useState('');
+  const [avisoPolitica, setAvisoPolitica] = useState('');
   const settings = useDados<Settings>('/alerts/notification-settings'),
     choices = useCatalogoUsinas();
   const [plant, setPlant] = useState('');
@@ -32,8 +37,7 @@ export function AlertSettings() {
     [recipients, setRecipients] = useState(''),
     [rules, setRules] = useState<Policy | null>(null),
     [erro, setErro] = useState(''),
-    [aviso, setAviso] = useState(''),
-    [busy, setBusy] = useState(false);
+    [aviso, setAviso] = useState('');
   const [pagina, setPagina] = useState(1);
   const deliveries = useDados<{
     itens: { id: string; recipient: string; status: string; createdAt: string; failureCode: string | null }[];
@@ -49,7 +53,7 @@ export function AlertSettings() {
   async function saveMail(e: FormEvent) {
     e.preventDefault();
     if (!form) return;
-    setBusy(true);
+    if (!notificacoes.iniciar('Salvando notificações...')) return;
     setErro('');
     setAviso('');
     try {
@@ -70,15 +74,15 @@ export function AlertSettings() {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      notificacoes.finalizar();
     }
   }
   async function savePolicy(e: FormEvent) {
     e.preventDefault();
     if (!rules) return;
-    setBusy(true);
-    setErro('');
-    setAviso('');
+    if (!politica.iniciar('Salvando política de alertas...')) return;
+    setErroPolitica('');
+    setAvisoPolitica('');
     try {
       const { revision, ...fields } = rules;
       const allowed = [
@@ -101,11 +105,11 @@ export function AlertSettings() {
         },
       });
       policy.reload();
-      setAviso('Política de alertas salva.');
+      setAvisoPolitica('Política de alertas salva.');
     } catch (e) {
-      setErro(mensagem(e));
+      setErroPolitica(mensagem(e));
     } finally {
-      setBusy(false);
+      politica.finalizar();
     }
   }
   return (
@@ -117,16 +121,17 @@ export function AlertSettings() {
           comprova entrega na caixa postal.
         </p>
         <Estado {...settings} />
+        {notificacoes.ocupado && <Carregamento mensagem={notificacoes.mensagem} />}
         <Feedback erro={erro} aviso={aviso} />
 
         {form && (
-          <form className="catalogo-form" onSubmit={saveMail} aria-busy={busy}>
-            <fieldset className="campos-grade" disabled={busy}>
+          <form className="catalogo-form" onSubmit={saveMail} aria-busy={notificacoes.ocupado}>
+            <fieldset className="campos-grade" disabled={notificacoes.ocupado}>
               <label className="catalogo-check">
                 <input
                   type="checkbox"
                   checked={form.enabled}
-                  disabled={busy}
+                  disabled={notificacoes.ocupado}
                   onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
                 />
                 Habilitar notificações de alarmes
@@ -135,7 +140,7 @@ export function AlertSettings() {
                 Destinatários (um por linha)
                 <textarea
                   required={form.enabled}
-                  disabled={busy}
+                  disabled={notificacoes.ocupado}
                   value={recipients}
                   onChange={(e) => setRecipients(e.target.value)}
                 />
@@ -168,7 +173,7 @@ export function AlertSettings() {
                 Worker: {form.workerEnabled ? 'habilitado' : 'desabilitado'} · SMTP:{' '}
                 {form.smtpConfigured ? 'configurado' : 'não configurado'}. Sem os dois, não há envio.
               </p>
-              <button className="botao" disabled={busy}>
+              <button className="botao" disabled={notificacoes.ocupado}>
                 Salvar notificações
               </button>
             </fieldset>
@@ -180,7 +185,7 @@ export function AlertSettings() {
         <Estado {...choices} />
         <label>
           Usina da política
-          <select disabled={busy} value={plant} onChange={(e) => setPlant(e.target.value)}>
+          <select disabled={politica.ocupado} value={plant} onChange={(e) => setPlant(e.target.value)}>
             <option value="">Selecione</option>
             {choices.data?.itens.map((p) => (
               <option key={p.id} value={p.id}>
@@ -190,9 +195,11 @@ export function AlertSettings() {
           </select>
         </label>
         <Estado {...policy} />
+        {politica.ocupado && <Carregamento mensagem={politica.mensagem} />}
+        <Feedback erro={erroPolitica} aviso={avisoPolitica} />
         {rules && (
-          <form className="catalogo-form" onSubmit={savePolicy} aria-busy={busy}>
-            <fieldset className="campos-grade" disabled={busy}>
+          <form className="catalogo-form" onSubmit={savePolicy} aria-busy={politica.ocupado}>
+            <fieldset className="campos-grade" disabled={politica.ocupado}>
               <label className="catalogo-check">
                 <input
                   type="checkbox"
@@ -243,7 +250,7 @@ export function AlertSettings() {
                 />
                 Avaliar geração DEMO como simulação (sem e-mail)
               </label>
-              <button className="botao" disabled={busy}>
+              <button className="botao" disabled={politica.ocupado}>
                 Salvar política
               </button>
             </fieldset>
@@ -252,7 +259,9 @@ export function AlertSettings() {
       </section>
       <section className="cartao">
         <h2>Histórico de e-mails</h2>
-        <button onClick={deliveries.reload}>Atualizar entregas</button>
+        <button disabled={deliveries.loading} onClick={deliveries.reload}>
+          Atualizar entregas
+        </button>
         <Estado {...deliveries} />
         <p>SENT = aceito pelo SMTP; UNKNOWN = resultado incerto, sem reenvio automático.</p>
         <ul>

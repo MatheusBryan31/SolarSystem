@@ -50,6 +50,8 @@ export async function api<T>(
       ...(!['GET', 'HEAD', 'OPTIONS'].includes(metodo) && { 'X-CSRF-Protection': '1' }),
     },
     body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
+  }).catch(() => {
+    throw new Error('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.');
   });
 
   if (alteraSessao && resposta.ok) versaoDaSessao++;

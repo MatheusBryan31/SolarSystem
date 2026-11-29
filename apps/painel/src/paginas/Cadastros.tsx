@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import {
   rotulo,
   PainelEdicao,
@@ -26,13 +27,13 @@ interface Registro {
   clientId?: string | null;
 }
 export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
+  const { ocupado: busy, mensagem: processando, iniciar, finalizar } = useOperacao();
   const { usuario } = useAuth();
   const [busca, setBusca] = useState(''),
     [role, setRole] = useState(''),
     [pagina, setPagina] = useState(1);
   const [editor, setEditor] = useState<Registro | null>(null),
     [senha, setSenha] = useState(''),
-    [busy, setBusy] = useState(false),
     [erro, setErro] = useState(''),
     [aviso, setAviso] = useState('');
   const [clientes, setClientes] = useState<Registro[]>([]);
@@ -46,7 +47,7 @@ export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
       : null,
   );
   async function abrir(item?: Registro) {
-    setBusy(true);
+    if (!iniciar('Carregando cadastro...')) return;
     setErro('');
     setAviso('');
     setSenha('');
@@ -63,14 +64,15 @@ export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   async function salvar(event: FormEvent) {
     event.preventDefault();
     if (!editor) return;
-    setBusy(true);
+    if (!iniciar(usuarios ? 'Salvando usuário...' : 'Salvando cliente...')) return;
     setErro('');
+    setAviso('');
     try {
       if (senha && new TextEncoder().encode(senha).length > 72)
         throw new Error('A senha deve ter no máximo 72 bytes.');
@@ -120,13 +122,14 @@ export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   async function excluir(item: Registro) {
     if (!window.confirm(`Excluir ${item.name}? Clientes com vínculos serão preservados pela API.`)) return;
-    setBusy(true);
+    if (!iniciar('Excluindo cliente...')) return;
     setErro('');
+    setAviso('');
     try {
       await api(`/clients/${item.id}`, { metodo: 'DELETE' });
       setAviso('Cliente excluído.');
@@ -134,7 +137,7 @@ export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   if (!permitida) return <p role="alert">Acesso restrito a administradores.</p>;
@@ -191,6 +194,7 @@ export function Cadastros({ usuarios = false }: { usuarios?: boolean }) {
         )}
       </section>
       <Estado {...result} />
+      {busy && <Carregamento mensagem={processando} />}
       <Feedback erro={erro} />
       <Feedback aviso={aviso} />
       {editor && (

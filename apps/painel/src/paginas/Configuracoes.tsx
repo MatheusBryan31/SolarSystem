@@ -1,3 +1,4 @@
+import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import { Feedback, rotulo, Estado, mensagem, Titulo, useDados } from '../componentes/Dados';
 
 import { useState, type FormEvent } from 'react';
@@ -14,6 +15,7 @@ interface Provider {
   campos: { chave: string; rotulo: string; tipo: string; obrigatorio: boolean; ajuda?: string }[];
 }
 export function Configuracoes() {
+  const { ocupado: busy, mensagem: processando, iniciar, finalizar } = useOperacao();
   const { usuario } = useAuth(),
     staff = usuario?.role !== 'CLIENT',
     admin = usuario?.role === 'ADMIN';
@@ -22,13 +24,13 @@ export function Configuracoes() {
   const [name, setName] = useState(''),
     [provider, setProvider] = useState(''),
     [credentials, setCredentials] = useState<Record<string, string>>({}),
-    [busy, setBusy] = useState(false),
     [erro, setErro] = useState(''),
     [aviso, setAviso] = useState('');
   async function criar(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    if (!iniciar('Cadastrando integração...')) return;
     setErro('');
+    setAviso('');
     try {
       await api('/integrations', { metodo: 'POST', corpo: { name, provider, credentials } });
       setCredentials({});
@@ -38,13 +40,14 @@ export function Configuracoes() {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   async function estado(item: Integracao, archive = false) {
     if (archive && !window.confirm(`Arquivar ${item.name}? Vínculos e histórico serão preservados.`)) return;
-    setBusy(true);
+    if (!iniciar('Atualizando integração...')) return;
     setErro('');
+    setAviso('');
     try {
       await api(`/integrations/${item.id}`, {
         metodo: 'PATCH',
@@ -55,7 +58,7 @@ export function Configuracoes() {
     } catch (e) {
       setErro(mensagem(e));
     } finally {
-      setBusy(false);
+      finalizar();
     }
   }
   return (
@@ -73,6 +76,7 @@ export function Configuracoes() {
           depois de salvas no servidor.
         </p>
       </section>
+      {busy && <Carregamento mensagem={processando} />}
       <Feedback erro={erro} />
       <Feedback aviso={aviso} />
       <Estado {...providers} />
