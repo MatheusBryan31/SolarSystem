@@ -4,6 +4,7 @@ import { Carregamento } from '../componentes/Carregamento';
 import { listarTudo } from '../api';
 import { useAuth } from '../auth';
 import { Icone, type NomeIcone } from '../componentes/Icone';
+import { PainelMapa } from '../componentes/PainelMapa';
 import * as f from '../formatos';
 import type { Alerta, StatusUsina, Usina } from '../tipos';
 
@@ -185,6 +186,8 @@ export function Inicio() {
               </article>
             ))}
           </section>
+
+          <PainelMapa />
 
           <section className="grade">
             <article className="cartao">

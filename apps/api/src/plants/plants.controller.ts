@@ -90,6 +90,12 @@ export class PlantsController {
     return this.plantsService.desvincularPlataforma(id, input, user);
   }
 
+  // Declarada antes de ":id" para "map" não ser interpretado como identificador.
+  @Get('map')
+  mapa(@CurrentUser() usuario: UsuarioAutenticado) {
+    return this.plantsService.mapa(usuario);
+  }
+
   @Get()
   listar(
     @Query(new ZodValidationPipe(listarUsinasSchema)) filtros: ListarUsinasDto,

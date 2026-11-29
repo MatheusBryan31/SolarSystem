@@ -111,6 +111,7 @@ async function main() {
         'tenant-isolation',
         'integration-deletion',
         'demo-plants',
+        'plants-map',
         'plant-deletion',
       ],
       {
