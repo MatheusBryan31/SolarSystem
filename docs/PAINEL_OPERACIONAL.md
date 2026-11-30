@@ -86,3 +86,21 @@ O script `test` foi acrescentado ao workspace do painel. Os testes reutilizam Pl
 Alterados: `apps/painel/package.json`, `src/App.tsx`, `api.ts`, `tipos.ts`, `estilos.css`, `componentes/Layout.tsx`, `paginas/Inicio.tsx`, `paginas/Usinas.tsx`. Criados: `componentes/Dados.tsx`, páginas `Cadastros`, `UsinaDetalhes`, `Inversores`, `Alarmes`, `Relatorios`, `Configuracoes`, teste `tests/paginas.test.cjs` e este documento. Caminhos `src` relativos ao painel.
 
 Pendente: ensaio ponta a ponta com backend/banco isolados usando dados e configurações autorizados, validação em Node 26 e revisão de acessibilidade com leitor de tela. Funcionalidades sem contrato existente foram explicitadas, não simuladas como prontas. Nenhum commit ou push executado.
+
+## Mapa de usinas na Visão Geral
+
+A Visão Geral exibe um mapa interativo com a localização das usinas, entre os indicadores e os gráficos já existentes (nada foi removido). Não há migration: o modelo `Plant` já tem `latitude` e `longitude` opcionais, e a restrição `plants_coordinates_check` exige as duas juntas.
+
+**Dados.** `GET /api/plants/map` devolve só o que o mapa desenha: `id`, `name`, `latitude`, `longitude`, `city`, `state`, `capacityKwp`, `status`, `monitoring` e `client` (nulo para CLIENT), além de `total`, `truncado` (limite de 5.000 usinas) e `semLocalizacao` (contagem e até 20 nomes). Sem telemetria, endereço, observações ou vínculos. O `status` segue a regra da listagem: sem leitura atual, aparece "Sem dados". A rota é declarada antes de `:id`.
+
+**Permissões (na API).** O filtro é aplicado na consulta, nas quatro consultas do endpoint. ADMIN e OPERATOR recebem todas as usinas. CLIENT recebe apenas as do próprio cadastro, sem o nome do cliente; sem cadastro vinculado, resposta vazia sem consultar o banco. Usina sem coordenadas válidas nunca vira marcador: entra em `semLocalizacao` e a tela pede o cadastro da localização.
+
+> **Decisão registrada:** `GET /plants` continua suprimindo as coordenadas para CLIENT (regra anterior, preservada). O mapa é o único ponto em que um CLIENT recebe as coordenadas, e somente das usinas do próprio cadastro. Para restringir o mapa à equipe, basta responder vazio para CLIENT em `PlantsService.mapa`.
+
+**Biblioteca.** Leaflet 1.9.4 e leaflet.markercluster 1.5.3 (MIT), usados direto, sem `react-leaflet`. Escolhidos por peso (cerca de 53 kB gzip no pacote do mapa, carregado sob demanda com `React.lazy`), agrupamento por zoom e abertura em leque para usinas na mesma posição, e por não exigirem chave de API nem serviço pago. MapLibre exigiria estilo e tiles vetoriais de um provedor e pesa mais.
+
+**Tiles e privacidade.** Os tiles vêm de `tile.openstreetmap.org` (arquivo `MapaUsinas.tsx`, constante `TILES`), com a atribuição visível. As coordenadas das usinas não são enviadas ao provedor, mas as requisições de tiles revelam ao OpenStreetMap a região visualizada e o IP. Para uso intenso ou comercial, troque a URL por um provedor próprio ou contratado (a política de uso dos tiles do OSM não admite uso pesado).
+
+**Comportamento.** Grupos com a quantidade de usinas que se separam ao aproximar; clique no marcador abre um cartão com nome, cliente (só para a equipe), cidade/UF, potência instalada, status e o link "Ver detalhes" (navegação dentro do app); o mapa se enquadra nas usinas, sem região fixa, e "Ver todas as usinas" volta a esse enquadramento; zoom por botões, arraste e teclado (marcadores e grupos são focáveis, Enter abre; a roda do mouse só dá zoom depois que o mapa recebe foco). O mapa tem estado de carregamento, mensagem sem usinas localizadas, erro com nova tentativa e um limite de erro: se o mapa falhar, o restante da Visão Geral continua utilizável. Atualiza a cada 60 s sem recriar os marcadores se nada mudou.
+
+**Testes.** `apps/api/src/plants/plants-map.spec.ts` (unitário), `apps/api/test/plants-map.e2e-spec.ts` (PostgreSQL isolado, inclusive isolamento entre clientes) e `apps/painel/tests/mapa.test.cjs` (marcadores, agrupamento, zoom, cartão, teclado, navegação, sem localização, CLIENT, falhas, responsividade em 4 larguras, axe e 3.000 usinas). Os testes de interface simulam a API e os tiles.

@@ -58,6 +58,26 @@ export interface Usina {
   metadataSources: Record<'name' | 'city' | 'state' | 'capacityKwp', 'MANUAL' | 'REMOTE' | 'UNSET'>;
 }
 
+// Resposta enxuta de GET /plants/map: só o que o mapa da Visão Geral desenha.
+export interface UsinaNoMapa {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  city: string | null;
+  state: string | null;
+  capacityKwp: number | null;
+  status: StatusUsina;
+  monitoring: Usina['monitoring'];
+  client: { id: string; name: string } | null; // CLIENT nunca recebe este campo preenchido
+}
+export interface RespostaMapa {
+  itens: UsinaNoMapa[];
+  total: number;
+  truncado: boolean;
+  semLocalizacao: { total: number; itens: { id: string; name: string }[] };
+}
+
 export interface Integracao {
   provider?: string;
   id: string;

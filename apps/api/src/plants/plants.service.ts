@@ -17,7 +17,7 @@ import type {
   DesvincularPlataformaDto,
 } from './plants.schemas';
 import { catalogTransaction } from './catalog-transaction';
-import { includePlant, plantDto } from './plant-dto';
+import { includePlant, monitoringOf, plantDto } from './plant-dto';
 import { PlantCatalogService } from './plant-catalog.service';
 import { checkCoordinates, detailsForDatabase, splitPlantFields } from './plant-details';
 import {
@@ -32,6 +32,9 @@ import {
 } from './plant-domain';
 
 const incluir = includePlant;
+// Limites do mapa: protegem a resposta e o navegador em cadastros muito grandes.
+const MAPA_MAX_USINAS = 5000;
+const MAPA_MAX_SEM_LOCALIZACAO = 20;
 
 @Injectable()
 export class PlantsService {
@@ -94,6 +97,103 @@ export class PlantsService {
       }),
     ]);
     return { itens: itens.map((item) => this.projetar(item, cliente)), total, pagina, porPagina };
+  }
+
+  /*
+   * DADOS DO MAPA da Visão Geral. Resposta enxuta: só o que o mapa desenha, sem telemetria,
+   * endereço, observações ou vínculos. O filtro por perfil acontece AQUI, na consulta:
+   * CLIENT só recebe usinas do próprio cadastro (e sem o nome do cliente). As coordenadas de
+   * uma usina só saem para quem já pode consultar essa usina. Usina sem coordenadas válidas
+   * nunca vira marcador: ela aparece em `semLocalizacao`, para a tela pedir o cadastro.
+   */
+  async mapa(usuario: UsuarioAutenticado) {
+    const cliente = usuario.role === Role.CLIENT;
+    const vazio = { itens: [], total: 0, truncado: false, semLocalizacao: { total: 0, itens: [] } };
+    if (cliente && !usuario.clientId) return vazio;
+    const escopo: Prisma.PlantWhereInput = cliente ? { clientId: usuario.clientId } : {};
+    const comLocal: Prisma.PlantWhereInput = { latitude: { not: null }, longitude: { not: null } };
+    const semLocal: Prisma.PlantWhereInput = { OR: [{ latitude: null }, { longitude: null }] };
+    const [localizadas, semCoordenadas, usinas, pendentes] = await this.prisma.$transaction([
+      this.prisma.plant.count({ where: { ...escopo, ...comLocal } }),
+      this.prisma.plant.count({ where: { ...escopo, ...semLocal } }),
+      this.prisma.plant.findMany({
+        where: { ...escopo, ...comLocal },
+        select: {
+          id: true,
+          name: true,
+          latitude: true,
+          longitude: true,
+          city: true,
+          state: true,
+          capacityKwp: true,
+          status: true,
+          lastDataAt: true,
+          currentPowerKw: true,
+          todayEnergyKwh: true,
+          integrationId: true,
+          integration: { select: { enabled: true, archivedAt: true } },
+          client: { select: { id: true, name: true } },
+        },
+        orderBy: { name: 'asc' },
+        take: MAPA_MAX_USINAS,
+      }),
+      this.prisma.plant.findMany({
+        where: { ...escopo, ...semLocal },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+        take: MAPA_MAX_SEM_LOCALIZACAO,
+      }),
+    ]);
+    const agora = new Date();
+    const coordenadaValida = (latitude: number | null, longitude: number | null) =>
+      latitude !== null &&
+      longitude !== null &&
+      Number.isFinite(latitude) &&
+      Number.isFinite(longitude) &&
+      Math.abs(latitude) <= 90 &&
+      Math.abs(longitude) <= 180;
+    const itens: {
+      id: string;
+      name: string;
+      latitude: number;
+      longitude: number;
+      city: string | null;
+      state: string | null;
+      capacityKwp: number | null;
+      status: string;
+      monitoring: string;
+      client: { id: string; name: string } | null;
+    }[] = [];
+    const invalidas: { id: string; name: string }[] = [];
+    for (const usina of usinas) {
+      if (!coordenadaValida(usina.latitude, usina.longitude)) {
+        invalidas.push({ id: usina.id, name: usina.name });
+        continue;
+      }
+      const monitoring = monitoringOf(usina, agora);
+      itens.push({
+        id: usina.id,
+        name: usina.name,
+        latitude: usina.latitude!,
+        longitude: usina.longitude!,
+        city: usina.city,
+        state: usina.state,
+        capacityKwp: usina.capacityKwp,
+        // Sem leitura atual, o status gravado deixa de valer (mesma regra da listagem).
+        status: monitoring === 'ACTIVE' ? usina.status : 'UNKNOWN',
+        monitoring,
+        client: cliente ? null : usina.client,
+      });
+    }
+    return {
+      itens,
+      total: localizadas - invalidas.length,
+      truncado: localizadas > usinas.length,
+      semLocalizacao: {
+        total: semCoordenadas + invalidas.length,
+        itens: [...pendentes, ...invalidas].slice(0, MAPA_MAX_SEM_LOCALIZACAO),
+      },
+    };
   }
 
   async buscarPorId(id: string, usuario: UsuarioAutenticado) {

@@ -867,10 +867,201 @@ h2 {
   color: var(--texto-sutil);
 }
 
+/* ===== Mapa de usinas (Visão geral) ===== */
+.mapa-bloco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 20px;
+}
+.mapa-cartao {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mapa-moldura {
+  position: relative;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.mapa-tela {
+  position: relative;
+  /* Cria um contexto de empilhamento próprio: os z-index internos do Leaflet (até 1000) não
+     escapam para cima do menu lateral nem de diálogos. */
+  z-index: 0;
+  isolation: isolate;
+  width: 100%;
+  height: clamp(340px, 52vh, 520px);
+  background: var(--azul-claro);
+  font-family: inherit;
+}
+.mapa-tela .leaflet-tile-pane {
+  filter: saturate(0.6) contrast(0.96); /* tira o excesso de cor para combinar com o Premium Blue */
+}
+.mapa-enquadrar {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  bottom: 12px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: var(--superficie);
+  color: var(--azul-escuro);
+  font-weight: 700;
+  box-shadow: var(--sombra);
+  cursor: pointer;
+}
+.mapa-enquadrar:hover {
+  background: var(--azul-claro);
+}
+.mapa-espera,
+.mapa-vazio,
+.mapa-erro {
+  min-height: clamp(260px, 40vh, 420px);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  text-align: center;
+  border: 1px dashed var(--borda);
+  border-radius: 12px;
+  color: var(--texto-sutil);
+  padding: 20px;
+}
+.mapa-vazio strong {
+  color: var(--texto);
+}
+.mapa-resumo h3 {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+.mapa-sem-local {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+}
+.mapa-sem-local ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+/* Marcadores: sem imagens (o ícone padrão do Leaflet costuma quebrar com bundlers). */
+.mapa-pino-caixa,
+.mapa-grupo {
+  background: none;
+  border: 0;
+}
+.mapa-pino {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 4px;
+  border-radius: 50%;
+  background: var(--cor);
+  border: 3px solid #fff;
+  box-shadow:
+    0 0 0 1px rgb(8 31 65 / 25%),
+    0 3px 8px rgb(8 31 65 / 35%);
+}
+.leaflet-marker-icon:focus-visible {
+  outline: none;
+}
+.leaflet-marker-icon:focus-visible .mapa-pino,
+.leaflet-marker-icon:focus-visible span {
+  outline: 3px solid var(--azul-noite);
+  outline-offset: 2px;
+}
+.mapa-grupo span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 4px;
+  border-radius: 50%;
+  background: var(--azul);
+  color: #fff;
+  font: 800 14px var(--titulo);
+  box-shadow:
+    0 0 0 5px rgb(8 120 237 / 28%),
+    0 4px 12px rgb(8 31 65 / 30%);
+}
+.mapa-grupo-m span {
+  background: var(--azul-escuro);
+  box-shadow:
+    0 0 0 6px rgb(8 104 207 / 28%),
+    0 4px 12px rgb(8 31 65 / 30%);
+}
+.mapa-grupo-g span {
+  background: var(--azul-noite);
+  box-shadow:
+    0 0 0 7px rgb(8 31 65 / 25%),
+    0 4px 12px rgb(8 31 65 / 30%);
+}
+.mapa-tela .leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  color: var(--texto);
+  box-shadow: var(--sombra);
+}
+.mapa-tela .leaflet-popup-content {
+  margin: 14px 16px;
+  font-size: 14px;
+}
+.mapa-popup {
+  display: grid;
+  gap: 8px;
+}
+.mapa-popup strong {
+  font: 700 16px var(--titulo);
+  overflow-wrap: anywhere;
+}
+.mapa-popup-status {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--cor);
+}
+.mapa-popup dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.mapa-popup dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mapa-popup dt {
+  color: var(--texto-sutil);
+}
+.mapa-popup dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.mapa-popup .botao {
+  justify-content: center;
+  text-decoration: none;
+  color: #fff;
+}
+
 /* ===== Telas menores ===== */
 @media (max-width: 1100px) {
-  .grade {
+  .grade,
+  .mapa-bloco {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .mapa-tela {
+    height: 340px;
   }
 }
 @media (max-width: 800px) {
