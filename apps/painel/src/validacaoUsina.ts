@@ -27,6 +27,19 @@ export interface ConsultaCep {
 }
 export const SEM_CONSULTA: ConsultaCep = { cep: '', fase: 'ocioso' };
 
+// ===== Tipo de instalação =====
+// Novos cadastros: só Telhado e Solo. Os demais valores continuam existindo em registros antigos.
+export const TIPOS_DE_INSTALACAO: { valor: string; rotulo: string }[] = [
+  { valor: 'ROOFTOP', rotulo: 'Telhado' },
+  { valor: 'GROUND', rotulo: 'Solo' },
+];
+export const TIPOS_DESCONTINUADOS: Record<string, string> = {
+  HYBRID: 'Híbrida',
+  CARPORT: 'Carport',
+  FLOATING: 'Flutuante',
+  OTHER: 'Outro',
+};
+
 // ===== CEP =====
 export const cepSomenteDigitos = (texto: string) => texto.replace(/\D/g, '').slice(0, 8);
 
@@ -114,6 +127,9 @@ export function validarCampos({ valores, original, nova, cliente, consulta }: En
   }
 
   obrigatorio('installationType', 'Selecione o tipo de instalação');
+  // Um tipo descontinuado só é aceito se for o que a usina já tem (não mudou).
+  if (mudou('installationType') && valores.installationType in TIPOS_DESCONTINUADOS)
+    erros.installationType = 'Tipo de instalação descontinuado. Escolha Telhado ou Solo.';
   obrigatorio('street', 'Informe o logradouro');
   obrigatorio('city', 'Informe a cidade');
 
