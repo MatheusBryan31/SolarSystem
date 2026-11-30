@@ -1,5 +1,7 @@
 # Alarmes, notificações e relatórios
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 Implementação validada em 24/11/2026. API NestJS e painel React mantêm autenticação por cookie, CSRF nas escritas e isolamento por cliente. Não foi aplicado SQL em banco real nem enviado e-mail real durante esta implementação.
 
 ## Detecção e ciclo de vida

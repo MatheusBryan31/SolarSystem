@@ -1,5 +1,7 @@
 # Entidade de inversores — Tarefa 08
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 Implementação incremental sobre o modelo unificado de usinas. Branch inspecionada: `main`, sem alterações locais no início. Nenhum banco real foi acessado e nenhuma migration foi aplicada a um servidor.
 
 ## Modelo e identidade

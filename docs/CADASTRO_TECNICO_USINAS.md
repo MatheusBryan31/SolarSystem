@@ -1,5 +1,7 @@
 # Informações técnicas e cadastrais — Tarefa 09
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 ## Diagnóstico e escopo
 
 Checkout `main`, sem alterações locais no início da tarefa. Foram inspecionados o schema Prisma, migrations, DTOs, serviços de cadastro/sincronização, `apps/web/scripts/plant-store.js`, `apps/web/paginas/cadastro.html` e o formulário React em `apps/painel/src/paginas/Usinas.tsx`.

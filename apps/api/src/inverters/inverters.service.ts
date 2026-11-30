@@ -9,6 +9,7 @@ import { Prisma, Role } from '@prisma/client';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { catalogTransaction } from '../plants/catalog-transaction';
+import { MENSAGEM_FORA_DO_CATALOGO, modeloDoCatalogo } from './inverter-catalog';
 import {
   identityKey,
   type CriarInversorDto,
@@ -123,6 +124,16 @@ export class InvertersService {
       if (item.origin === 'IMPORTED')
         throw new ConflictException('Edição de equipamento importado exige conciliação com a fonte');
       const { revision, ...changes } = input;
+      // Trocar fabricante/modelo só vale para um modelo do catálogo. Manter o que o equipamento já
+      // tem (registro antigo) continua permitido, para não travar a edição de outros campos.
+      const manufacturer = changes.manufacturer ?? item.manufacturer;
+      const model = changes.model ?? item.model;
+      const mudouModelo = manufacturer !== item.manufacturer || model !== item.model;
+      if (mudouModelo) {
+        const oficial = modeloDoCatalogo(manufacturer, model);
+        if (!oficial) throw new BadRequestException(MENSAGEM_FORA_DO_CATALOGO);
+        Object.assign(changes, oficial); // grava a grafia oficial do catálogo
+      }
       return tx.inverter.update({
         where: { id, revision },
         data: {

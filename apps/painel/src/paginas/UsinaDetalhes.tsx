@@ -9,6 +9,9 @@ import { useAuth } from '../auth';
 
 import type { Usina } from '../tipos';
 import { CadastroCliente } from '../componentes/CadastroCliente';
+import { InversoresDaUsina } from '../componentes/InversoresDaUsina';
+import { InversoresNovos, type InversorNovo } from '../componentes/InversoresNovos';
+import { validarInversor, type ModeloDoCatalogo } from '../validacaoInversor';
 import { useConsultaCep } from '../componentes/useConsultaCep';
 import {
   CAMPOS_OBRIGATORIOS,
@@ -78,8 +81,16 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     [aviso, setAviso] = useState(
       local.state?.usinaCriada ? 'Usina cadastrada. Você pode revisar os dados abaixo.' : '',
     );
+  const inversoresNaoSalvos: string[] = Array.isArray(local.state?.inversoresNaoSalvos)
+    ? (local.state.inversoresNaoSalvos as string[])
+    : [];
   const staff = usuario?.role !== 'CLIENT';
   const admin = usuario?.role === 'ADMIN';
+  // Inversores informados no cadastro: enviados depois que a usina existe.
+  const [inversoresNovos, setInversoresNovos] = useState<InversorNovo[]>([]);
+  const catalogoDeInversores = useDados<{ definitivo: boolean; itens: ModeloDoCatalogo[] }>(
+    nova && staff ? '/inverter-catalog' : null,
+  );
   const { pedir, dialogo } = useConfirmacao();
   const alterado = Object.keys(values).some((key) => values[key] !== original[key]);
   const [tocados, setTocados] = useState<Record<string, boolean>>({});
@@ -214,6 +225,14 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
       focarPrimeiroErro(erros);
       return;
     }
+    const itensDoCatalogo = catalogoDeInversores.data?.itens ?? [];
+    if (
+      nova &&
+      inversoresNovos.some((i) => Object.keys(validarInversor(i.modelo, i.serie, itensDoCatalogo)).length)
+    ) {
+      setErro('Corrija os inversores destacados antes de salvar.');
+      return;
+    }
     if (!iniciar('Salvando usina...')) return;
     try {
       const body: Record<string, unknown> = nova ? {} : { revision: result.data!.revision };
@@ -236,8 +255,26 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         corpo: body,
       });
       setAviso('Usina salva.');
-      if (nova) navigate(`/usinas/${saved.id}`, { replace: true, state: { usinaCriada: true } });
-      else result.reload();
+      if (nova) {
+        // A usina já existe. Cada inversor é enviado à API (que valida de novo o catálogo); se algum
+        // falhar, a usina continua cadastrada e o aviso diz quais ficaram de fora.
+        const falhas: string[] = [];
+        for (const item of inversoresNovos) {
+          const [manufacturer, ...resto] = item.modelo.split('|');
+          try {
+            await api(`/plants/${saved.id}/inverters`, {
+              metodo: 'POST',
+              corpo: { manufacturer, model: resto.join('|'), serialNumber: item.serie.trim() },
+            });
+          } catch (falha) {
+            falhas.push(`${item.serie.trim()}: ${mensagem(falha)}`);
+          }
+        }
+        navigate(`/usinas/${saved.id}`, {
+          replace: true,
+          state: { usinaCriada: true, inversoresNaoSalvos: falhas },
+        });
+      } else result.reload();
     } catch (error) {
       if (error instanceof ErroDaApi && error.campos?.length) {
         // A API apontou campos específicos: mostra cada mensagem junto do campo.
@@ -358,7 +395,6 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         <Link to="/usinas">Voltar às usinas</Link>
         {!nova && (
           <>
-            <Link to={`/inversores?usina=${id}`}>Inversores</Link>
             <Link to={`/relatorios?usina=${id}`}>Relatórios</Link>
           </>
         )}
@@ -367,6 +403,19 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
       {busy && <Carregamento mensagem={processando} />}
       <Feedback erro={erro} />
       <Feedback aviso={aviso} />
+      {inversoresNaoSalvos.length > 0 && (
+        <div className="erro" role="alert">
+          <p>
+            A usina foi cadastrada, mas estes inversores <strong>não foram salvos</strong>. Adicione-os na
+            seção &quot;Inversores&quot; abaixo:
+          </p>
+          <ul>
+            {inversoresNaoSalvos.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {(nova || result.data) && (
         <section className="cartao">
           <h2>Informações cadastrais e técnicas</h2>
@@ -484,6 +533,16 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                 />
               </label>
             </fieldset>
+            {nova && staff && (
+              <InversoresNovos
+                itens={inversoresNovos}
+                catalogo={catalogoDeInversores.data?.itens ?? []}
+                definitivo={catalogoDeInversores.data?.definitivo ?? true}
+                mostrarErros={tentouEnviar}
+                desabilitado={!staff || busy}
+                aoMudar={setInversoresNovos}
+              />
+            )}
             {nova && (
               <div className="form-linha">
                 <label>
@@ -727,6 +786,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
           </dialog>
         </section>
       )}
+      {!nova && result.data && id && <InversoresDaUsina plantId={id} />}
       {dialogo}
     </div>
   );

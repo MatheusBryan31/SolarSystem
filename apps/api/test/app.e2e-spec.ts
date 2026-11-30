@@ -52,7 +52,13 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
   const prisma = {
     $queryRaw: jest.fn(),
     $transaction: jest.fn(),
-    user: { findUnique: jest.fn(), count: jest.fn(), findMany: jest.fn(), update: jest.fn() },
+    user: {
+      findUnique: jest.fn(),
+      count: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     client: { findUnique: jest.fn() },
     plant: {
       count: jest.fn(),
@@ -695,8 +701,13 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
       .send({ email: 'admin@example.test', senha: SENHA })
       .expect(200);
     await agent.get('/api/auth/me').expect(200);
+    prisma.user.updateMany.mockClear();
     const response = await agent.post('/api/auth/logout').set('X-CSRF-Protection', '1').expect(204);
     expect(response.text).toBe('');
+    // O logout também revoga no servidor: incrementa a versão de sessão do usuário do token.
+    expect(prisma.user.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { sessionVersion: { increment: 1 } } }),
+    );
     const expired = response.get('Set-Cookie')?.[0];
     expect(expired).toBeDefined();
     for (const flag of [`${NOME_DO_COOKIE}=;`, 'Path=/api', 'HttpOnly', 'SameSite=Strict'])

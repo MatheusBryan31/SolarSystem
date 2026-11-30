@@ -24,6 +24,7 @@ import { configurarHttp } from '../src/config/http';
 import { IntegrationsController } from '../src/integrations/integrations.controller';
 import { DemoPlantsService } from '../src/integrations/demo-plants.service';
 import { IntegrationsService } from '../src/integrations/integrations.service';
+import { InverterCatalogController } from '../src/inverters/inverter-catalog.controller';
 import { InvertersController } from '../src/inverters/inverters.controller';
 import { InvertersService } from '../src/inverters/inverters.service';
 import { MeasurementsController } from '../src/measurements/measurements.controller';
@@ -136,6 +137,7 @@ const routes: Rota[] = [
     status: 201,
     body: { revision: 0, reason: 'Teste' },
   },
+  { method: 'get', path: '/inverter-catalog', allowed: todos, status: 200 },
   { method: 'get', path: '/plants/:plantId/inverters', allowed: todos, status: 200 },
   { method: 'get', path: '/plants/:plantId/inverters/:id', allowed: todos, status: 200 },
   {
@@ -143,7 +145,7 @@ const routes: Rota[] = [
     path: '/plants/:plantId/inverters',
     allowed: equipe,
     status: 201,
-    body: { manufacturer: 'Teste', model: 'M', serialNumber: 'SN' },
+    body: { manufacturer: 'Demonstrativo', model: 'DEMO-5K', serialNumber: 'SN' },
   },
   {
     method: 'patch',
@@ -253,6 +255,7 @@ const controllers = [
   ClientsController,
   IntegrationsController,
   InvertersController,
+  InverterCatalogController,
   MeasurementsController,
   PlantsController,
   UsersController,
@@ -324,7 +327,10 @@ describe('Matriz HTTP de autorização', () => {
       .overrideProvider(PrismaService)
       .useValue({ user: { findUnique } })
       .overrideProvider(AuthService)
-      .useValue({ login: () => ({ accessToken: 'teste', usuario: {} }) })
+      .useValue({
+        login: () => ({ accessToken: 'teste', usuario: {} }),
+        encerrarSessao: () => Promise.resolve(),
+      })
       .overrideProvider(PasswordService)
       .useValue(double(PasswordService))
       .compile();

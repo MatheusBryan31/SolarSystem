@@ -1,0 +1,413 @@
+{
+  "info": {
+    "name": "SolarSystem API",
+    "description": "Coleção demonstrativa. Use o environment SolarSystem Local (credenciais fictícias do seed demonstrativo).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Login (ADMIN)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"senha\": \"{{senha}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "login"]
+        }
+      }
+    },
+    {
+      "name": "2. Consulta autenticada (me)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/me",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "me"]
+        }
+      }
+    },
+    {
+      "name": "3. Cadastrar cliente",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('clienteId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Cliente Postman\",\n  \"email\": \"postman.{{$timestamp}}@example.test\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/clients",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "clients"]
+        }
+      }
+    },
+    {
+      "name": "4. Cadastrar usina",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('usinaId', pm.response.json().id);",
+              "pm.collectionVariables.set('usinaRevision', pm.response.json().revision);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Usina Postman {{$timestamp}}\",\n  \"capacityKwp\": 25,\n  \"installationType\": \"ROOFTOP\",\n  \"postalCode\": \"39900-000\",\n  \"street\": \"Rua Solar\",\n  \"city\": \"Almenara\",\n  \"state\": \"MG\",\n  \"latitude\": -16.18,\n  \"longitude\": -40.69,\n  \"clientId\": \"{{clienteId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/plants",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "plants"]
+        }
+      }
+    },
+    {
+      "name": "5. Consultar usina",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/plants/{{usinaId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "plants", "{{usinaId}}"]
+        }
+      }
+    },
+    {
+      "name": "6. Editar usina",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": \"{{usinaRevision}}\",\n  \"name\": \"Usina Postman editada\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/plants/{{usinaId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "plants", "{{usinaId}}"]
+        }
+      }
+    },
+    {
+      "name": "7. Conflito: editar com revisão antiga",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('rejeitado (400 ou 409)', () => pm.expect([400, 409]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"revision\": -1,\n  \"name\": \"x\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/plants/{{usinaId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "plants", "{{usinaId}}"]
+        }
+      }
+    },
+    {
+      "name": "8. Validação inválida (potência negativa)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));",
+              "pm.test('aponta o campo', () => pm.expect(pm.response.json().erros).to.be.an('array'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"x\",\n  \"capacityKwp\": -1\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/plants",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "plants"]
+        }
+      }
+    },
+    {
+      "name": "9. Registro inexistente",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/plants/00000000-0000-4000-8000-000000000000",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "plants", "00000000-0000-4000-8000-000000000000"]
+        }
+      }
+    },
+    {
+      "name": "10. Excluir usina descartável",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('excluída', () => pm.expect([200, 204]).to.include(pm.response.code));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/plants/{{usinaId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "plants", "{{usinaId}}"]
+        }
+      }
+    },
+    {
+      "name": "11. Acesso não autorizado (sem CSRF)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"x\",\n  \"email\": \"x@example.test\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/clients",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "clients"]
+        }
+      }
+    },
+    {
+      "name": "12. Logout",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/logout",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "logout"]
+        }
+      }
+    },
+    {
+      "name": "13. Após o logout, rota protegida",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status 401', () => pm.response.to.have.status(401));"]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/me",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "auth", "me"]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "clienteId",
+      "value": ""
+    },
+    {
+      "key": "usinaId",
+      "value": ""
+    },
+    {
+      "key": "usinaRevision",
+      "value": "0"
+    }
+  ]
+}

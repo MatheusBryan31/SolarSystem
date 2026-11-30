@@ -73,6 +73,10 @@ async function abrir(t, rota, interceptar) {
       '/api/clients': envelope([{ id: 'c1', name: 'Cliente Teste' }]),
       '/api/users': envelope([]),
       '/api/plants/p1/inverters': envelope([]),
+      '/api/inverter-catalog': {
+        definitivo: false,
+        itens: [{ manufacturer: 'Demonstrativo', model: 'DEMO-5K' }],
+      },
       '/api/integrations': [{ id: 'i1', name: 'Conta Teste', enabled: true, revision: 0 }],
       '/api/integrations/i1/discoveries': envelope([]),
       '/api/providers': [{ tipo: 'DEMO', nome: 'DEMO', campos: [] }],
@@ -311,9 +315,9 @@ for (const fluxo of [
     texto: 'Salvando usuário...',
   },
   {
-    rota: 'inversores?usina=p1',
+    rota: 'usinas/p1',
     abrir: 'Novo inversor',
-    campos: { Fabricante: 'Teste', Modelo: 'Modelo', 'Número de série': 'SN1' },
+    campos: { Modelo: 'Demonstrativo · DEMO-5K', 'Número de série': 'SN1' },
     botao: 'Salvar inversor',
     endpoint: '/plants/p1/inverters',
     texto: 'Salvando inversor...',
@@ -335,9 +339,14 @@ for (const fluxo of [
       }
     });
     await page.getByRole('button', { name: fluxo.abrir, exact: true }).click();
-    for (const [label, valor] of Object.entries(fluxo.campos))
-      await page.getByLabel(label, { exact: true }).fill(valor);
-    await duplicar(page.locator('form'));
+    for (const [label, valor] of Object.entries(fluxo.campos)) {
+      const campo = page.getByLabel(label, { exact: true });
+      if (label === 'Modelo') await page.getByLabel('Modelo').selectOption({ label: valor });
+      else await campo.fill(valor);
+    }
+    await duplicar(
+      page.locator('form').filter({ has: page.getByRole('button', { name: fluxo.botao, exact: true }) }),
+    );
     await status(page, fluxo.texto).waitFor();
     assert.equal(total(fluxo.endpoint, 'POST'), 1);
     gates[0].resolve();
@@ -348,7 +357,7 @@ for (const fluxo of [
     gates[1].resolve();
     await status(
       page,
-      fluxo.rota.startsWith('inversores')
+      fluxo.texto === 'Salvando inversor...'
         ? 'Inversor salvo.'
         : fluxo.rota === 'clientes'
           ? 'Cadastro concluído.'

@@ -103,6 +103,9 @@ async function ambiente(t, { viewport = { width: 1366, height: 900 }, role = 'AD
       } else data = estado.mapa;
     } else if (pathname === '/api/plants') data = envelope(estado.usinas.map(usinaDaLista));
     else if (pathname === '/api/alerts') data = envelope([]);
+    else if (/^\/api\/plants\/[^/]+\/inverters$/.test(pathname)) data = envelope([]);
+    else if (pathname === '/api/inverter-catalog')
+      data = { definitivo: false, itens: [{ manufacturer: 'Demonstrativo', model: 'DEMO-5K' }] };
     else {
       status = 404;
       data = { message: 'Rota não simulada neste teste.' };

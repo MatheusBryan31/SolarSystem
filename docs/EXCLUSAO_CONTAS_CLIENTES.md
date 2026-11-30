@@ -1,5 +1,7 @@
 # Exclusão definitiva de usuários e clientes
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 ## Escopo e estado inicial
 
 Em 29/11/2026, a branch inspecionada era `feat/modelo-inversor-usina`, HEAD `ff95d38`, com alterações locais anteriores de exclusão de usinas e cadastro unificado. Essas alterações foram preservadas. O PostgreSQL principal foi consultado somente para leitura: as 14 migrations concluídas, até `20261129050000_complete_plant_deletion`, apresentavam checksums iguais aos arquivos locais. As FKs reais confirmaram Restrict nos dependentes das usinas e SetNull no reconhecimento de alertas por usuário.

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { useAuth } from './auth';
 import { Layout } from './componentes/Layout';
 import { Inicio } from './paginas/Inicio';
@@ -6,12 +6,19 @@ import { Login } from './paginas/Login';
 import { FormularioSenha, RecuperarSenha } from './paginas/Senha';
 import { Usinas } from './paginas/Usinas';
 import { UsinaDetalhes } from './paginas/UsinaDetalhes';
-import { Inversores } from './paginas/Inversores';
 import { Cadastros } from './paginas/Cadastros';
 import { Alarmes } from './paginas/Alarmes';
 import { Relatorios } from './paginas/Relatorios';
 import { Configuracoes } from './paginas/Configuracoes';
 import { Carregamento } from './componentes/Carregamento';
+
+// Inversores agora são equipamentos da usina (detalhes dela). O endereço antigo continua funcionando:
+// leva à usina pedida em ?usina=, ou à lista de usinas.
+function InversoresMovidos() {
+  const [params] = useSearchParams();
+  const usina = params.get('usina');
+  return <Navigate to={usina && /^[a-zA-Z0-9-]+$/.test(usina) ? `/usinas/${usina}` : '/usinas'} replace />;
+}
 
 // O MAPA DO PAINEL: qual endereço mostra qual tela
 export function App() {
@@ -64,7 +71,7 @@ export function App() {
   const retorno: unknown = local.state?.retorno;
   const destino =
     typeof retorno === 'string' &&
-    /^\/(?:usinas(?:\/[a-zA-Z0-9-]+)?|inversores|clientes|usuarios|alarmes|relatorios|configuracoes|alterar-senha)?(?:[?#]|$)/.test(
+    /^\/(?:usinas(?:\/[a-zA-Z0-9-]+)?|clientes|usuarios|alarmes|relatorios|configuracoes|alterar-senha)?(?:[?#]|$)/.test(
       retorno,
     )
       ? retorno
@@ -77,7 +84,7 @@ export function App() {
         <Route path="/usinas" element={<Usinas />} />
         <Route path="/usinas/cadastro" element={<UsinaDetalhes key="cadastro" nova />} />
         <Route path="/usinas/:id" element={<UsinaDetalhes key="detalhes" />} />
-        <Route path="/inversores" element={<Inversores />} />
+        <Route path="/inversores" element={<InversoresMovidos />} />
         <Route path="/clientes" element={<Cadastros key="clientes" />} />
         <Route path="/usuarios" element={<Cadastros key="usuarios" usuarios />} />
         <Route path="/alarmes" element={<Alarmes />} />

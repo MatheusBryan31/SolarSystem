@@ -6,7 +6,7 @@ import { novaSenhaSchema } from '../auth/password.schema';
 const role = z.enum(Role, 'Perfil inválido (use ADMIN, OPERATOR ou CLIENT)');
 
 // Campos comuns, SEM valores padrão
-const camposUsuario = z.object({
+const camposUsuario = z.strictObject({
   name: z.string().trim().min(2, 'Nome muito curto').max(120, 'Nome muito longo'),
   email: z.string().trim().toLowerCase().email('E-mail inválido'),
   senha: novaSenhaSchema,

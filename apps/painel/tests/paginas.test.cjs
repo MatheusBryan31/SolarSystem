@@ -134,6 +134,11 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
     } else if (p === '/api/plants/p1') {
       if (method === 'PATCH') Object.assign(plant, req.postDataJSON());
       data = plant;
+    } else if (p === '/api/inverter-catalog') {
+      data = {
+        definitivo: false,
+        itens: ['DEMO-5K', 'DEMO-10K', 'DEMO-25K'].map((model) => ({ manufacturer: 'Demonstrativo', model })),
+      };
     } else if (p === '/api/plants/p1/inverters' && method === 'POST') {
       const inv = {
         ...req.postDataJSON(),
@@ -308,10 +313,14 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
   await page.waitForURL('**/usinas/p1');
   await page.getByRole('heading', { name: 'Usina Cadastrada', exact: true }).waitFor();
   assert.equal(writes.find((w) => w.p === '/api/plants').body.nominalPowerKw, 8);
+  // Inversores são equipamentos da usina: o endereço antigo leva aos detalhes, e não há item de menu.
   await page.goto(origin + 'inversores?usina=p1');
+  await page.waitForURL('**/usinas/p1');
+  assert.equal(await page.getByRole('link', { name: 'Inversores', exact: true }).count(), 0);
+  await page.getByRole('heading', { name: 'Inversores', exact: true }).waitFor();
+  await page.getByText('Catálogo de modelos demonstrativo', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'Novo inversor' }).click();
-  await page.getByLabel('Fabricante', { exact: true }).fill('Fabricante');
-  await page.getByLabel('Modelo', { exact: true }).fill('Modelo');
+  await page.getByLabel('Modelo').selectOption({ label: 'Demonstrativo · DEMO-5K' });
   await page.getByLabel('Número de série', { exact: true }).fill('SN-001');
   await page.getByRole('button', { name: 'Salvar inversor' }).click();
   await page.getByText('Série: SN-001', { exact: false }).waitFor();
@@ -432,7 +441,8 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
   );
   await page.goto(origin + 'usinas/cadastro');
   await page.getByRole('alert').filter({ hasText: 'Cadastro permitido' }).waitFor();
-  await page.goto(origin + 'inversores?usina=p1');
+  await page.goto(origin + 'usinas/p1');
+  await page.getByRole('heading', { name: 'Inversores', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Novo inversor' }).count(), 0);
   role = 'OPERATOR';
   await page.goto(origin + 'usuarios');

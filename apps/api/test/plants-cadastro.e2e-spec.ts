@@ -455,6 +455,26 @@ suite('Cadastro de usinas: campos obrigatórios e CEP via HTTP e PostgreSQL', ()
     });
   });
 
+  describe('logout com revogação', () => {
+    it('um token copiado antes do logout deixa de valer imediatamente (PostgreSQL real)', async () => {
+      const copiado = await sessao(Role.OPERATOR);
+      await request(app.getHttpServer()).get('/api/auth/me').set('Cookie', copiado).expect(200);
+      await request(app.getHttpServer())
+        .post('/api/auth/logout')
+        .set('Cookie', copiado)
+        .set(csrf)
+        .expect(204);
+      // O mesmo token, reapresentado por quem o copiou, agora é recusado.
+      await request(app.getHttpServer()).get('/api/auth/me').set('Cookie', copiado).expect(401);
+      // Logout repetido com o token já revogado continua idempotente.
+      await request(app.getHttpServer())
+        .post('/api/auth/logout')
+        .set('Cookie', copiado)
+        .set(csrf)
+        .expect(204);
+    });
+  });
+
   describe('GET /cep/:cep', () => {
     const consultarCep = (cep: string, cookie = admin) =>
       request(app.getHttpServer()).get(`/api/cep/${cep}`).set('Cookie', cookie);

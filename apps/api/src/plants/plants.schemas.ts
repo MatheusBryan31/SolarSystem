@@ -15,7 +15,7 @@ export const listarUsinasSchema = z.object({
 
 // Vínculo comercial é administrado pelo SolarSystem; nunca vem do adaptador.
 // Metadados manuais usam overrides. Telemetria continua exclusiva da fonte ativa.
-export const vincularClienteSchema = z.object({
+export const vincularClienteSchema = z.strictObject({
   clientId: z.string().uuid('Selecione um cliente responsável válido'),
 });
 

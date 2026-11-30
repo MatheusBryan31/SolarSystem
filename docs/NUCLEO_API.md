@@ -1,5 +1,7 @@
 # Revisão e conclusão do núcleo da API
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 Data: 24/11/2026. Base inspecionada: branch `main`, HEAD `2402618`, árvore inicialmente limpa. Escopo: autenticação, segurança, usuários, clientes, usinas, inversores, relações/validações/permissões e execução do backend. Não houve recriação dos módulos, alteração visual nem execução de SQL contra banco real.
 
 ## Diagnóstico do núcleo existente

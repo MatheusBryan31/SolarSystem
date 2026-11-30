@@ -25,8 +25,8 @@ const admin: UsuarioAutenticado = {
 const operator = { ...admin, role: Role.OPERATOR };
 const client = { ...admin, role: Role.CLIENT, clientId: 'client' };
 const input = criarInversorSchema.parse({
-  manufacturer: ' Fabricante ',
-  model: 'Modelo',
+  manufacturer: ' demonstrativo ',
+  model: 'demo-5k',
   serialNumber: 'abc-001',
 });
 const removal = { revision: 2, confirmSerialNumber: 'abc-001', reason: 'Equipamento substituído' };
@@ -64,8 +64,9 @@ describe('Inversores: cadastro, alterações e isolamento', () => {
         data: partial({
           plantId: 'plant',
           origin: 'MANUAL',
-          manufacturer: 'Fabricante',
-          manufacturerKey: 'FABRICANTE',
+          manufacturer: 'Demonstrativo',
+          model: 'DEMO-5K',
+          manufacturerKey: 'DEMONSTRATIVO',
           serialNumber: 'abc-001',
           serialKey: 'ABC-001',
           status: 'UNKNOWN',
@@ -97,6 +98,45 @@ describe('Inversores: cadastro, alterações e isolamento', () => {
         data: partial({ serialKey: 'NEW-002', status: 'FAULT', revision: { increment: 1 } }),
       }),
     );
+  });
+  it('trocar fabricante/modelo exige o catálogo; manter o modelo antigo de um registro legado é permitido', async () => {
+    mock.inverter.findFirst.mockResolvedValue({
+      origin: 'MANUAL',
+      revision: 2,
+      manufacturer: 'Fabricante Antigo',
+      model: 'X-1',
+    });
+    // Fora do catálogo: recusado antes de gravar.
+    await expect(
+      service.editar('plant', 'inverter', { revision: 2, model: 'Qualquer' }, operator),
+    ).rejects.toThrow('Escolha um dos modelos de inversor do catálogo.');
+    expect(mock.inverter.update).not.toHaveBeenCalled();
+    // Legado: editar outro campo não mexe no modelo e não exige catálogo.
+    await service.editar('plant', 'inverter', { revision: 2, status: 'ONLINE' }, operator);
+    expect(mock.inverter.update).toHaveBeenCalledTimes(1);
+    // Migrar para o catálogo grava a grafia oficial.
+    await service.editar(
+      'plant',
+      'inverter',
+      { revision: 2, manufacturer: 'demonstrativo', model: 'demo-25k' },
+      operator,
+    );
+    expect(mock.inverter.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: partial({ manufacturer: 'Demonstrativo', model: 'DEMO-25K', manufacturerKey: 'DEMONSTRATIVO' }),
+      }),
+    );
+  });
+  it('o schema de criação só aceita modelos do catálogo e normaliza a grafia', () => {
+    const base = { serialNumber: 'S-1' };
+    expect(criarInversorSchema.safeParse({ ...base, manufacturer: 'Outro', model: 'DEMO-5K' }).success).toBe(
+      false,
+    );
+    expect(
+      criarInversorSchema.safeParse({ ...base, manufacturer: 'Demonstrativo', model: 'X' }).success,
+    ).toBe(false);
+    const ok = criarInversorSchema.parse({ ...base, manufacturer: ' DEMONSTRATIVO ', model: 'demo-10k' });
+    expect(ok).toMatchObject({ manufacturer: 'Demonstrativo', model: 'DEMO-10K' });
   });
   it('rejeita revisão obsoleta sem escrever', async () => {
     await expect(service.editar('plant', 'inverter', { revision: 1, model: 'Novo' }, admin)).rejects.toThrow(
