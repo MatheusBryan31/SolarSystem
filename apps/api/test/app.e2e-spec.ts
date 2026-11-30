@@ -10,6 +10,7 @@ import { AppController } from '../src/app.controller';
 import { AppService } from '../src/app.service';
 import { AuthModule } from '../src/auth/auth.module';
 import { NOME_DO_COOKIE } from '../src/auth/sessao-cookie';
+import { CepService } from '../src/cep/cep.service';
 import { configurarHttp } from '../src/config/http';
 import { PlantsModule } from '../src/plants/plants.module';
 import { PrismaModule } from '../src/prisma/prisma.module';
@@ -19,6 +20,11 @@ import { MeasurementsModule } from '../src/measurements/measurements.module';
 import { ReportsModule } from '../src/reports/reports.module';
 
 const SENHA = 'SenhaApenasParaTeste123';
+// O CEP é simulado (objeto simples, que o resetAllMocks não limpa): nenhum teste acessa o serviço externo.
+const cepFalso = {
+  consultar: () =>
+    Promise.resolve({ cep: '39900000', logradouro: null, bairro: null, cidade: 'Almenara', uf: 'MG' }),
+};
 const ADMIN = '11111111-1111-4111-8111-111111111111';
 const OPERADOR = '22222222-2222-4222-8222-222222222222';
 const CLIENTE = '33333333-3333-4333-8333-333333333333';
@@ -93,6 +99,8 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
       controllers: [AppController],
       providers: [AppService],
     })
+      .overrideProvider(CepService)
+      .useValue(cepFalso)
       .overrideProvider(PrismaService)
       .useValue(prisma)
       .compile();
@@ -294,7 +302,18 @@ describe('API HTTP — saúde, sessão e permissões com Prisma isolado', () => 
       .post('/api/plants')
       .set('X-CSRF-Protection', '1')
       .set('Cookie', cookie)
-      .send({ name: 'Minha usina', capacityKwp: 30, clientId: DONO })
+      .send({
+        name: 'Minha usina',
+        capacityKwp: 30,
+        installationType: 'ROOFTOP',
+        postalCode: '39900-000',
+        street: 'Rua Solar',
+        city: 'Almenara',
+        state: 'MG',
+        latitude: -16.18,
+        longitude: -40.69,
+        clientId: DONO,
+      })
       .expect(status);
     if (status === 201) {
       expect(response.body).toMatchObject({

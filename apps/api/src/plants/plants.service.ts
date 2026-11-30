@@ -8,6 +8,8 @@ import {
 import { Prisma, Role } from '@prisma/client';
 import type { UsuarioAutenticado } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
+import { CepError, CepService, conciliarComCep, type EnderecoCep } from '../cep/cep.service';
+import { ServicoExternoIndisponivelException } from '../common/servico-externo-indisponivel.exception';
 import { deletePlant } from './delete-plant';
 import type { ListarUsinasDto } from './plants.schemas';
 import type {
@@ -41,6 +43,8 @@ export class PlantsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly catalog: PlantCatalogService,
+    // O Nest injeta o serviço real; o valor padrão serve a quem instancia a classe à mão (testes).
+    private readonly cep: CepService = new CepService(),
   ) {}
 
   async excluir(id: string, usuario: UsuarioAutenticado) {
@@ -247,8 +251,71 @@ export class PlantsService {
     });
   }
 
-  async criar(input: CriarUsinaDto, user: UsuarioAutenticado) {
-    if (!input.clientId) throw new BadRequestException('Selecione um cliente responsável.');
+  /*
+   * VERIFICAÇÃO DO CEP (sempre fora das transações do catálogo, pois chama um serviço externo).
+   * Não existe: erro no campo postalCode (400). Não foi possível verificar: 503, e o CEP NÃO é
+   * tratado como válido.
+   */
+  private async consultarCep(postalCode: string): Promise<EnderecoCep> {
+    try {
+      return await this.cep.consultar(postalCode);
+    } catch (erro) {
+      if (!(erro instanceof CepError)) throw erro;
+      if (erro.codigo === 'INDISPONIVEL') throw new ServicoExternoIndisponivelException(erro.message);
+      throw erroDeCampo(
+        'postalCode',
+        erro.codigo === 'NAO_ENCONTRADO' ? 'CEP não encontrado. Confira o número digitado.' : erro.message,
+      );
+    }
+  }
+
+  // Cidade e UF não podem contradizer o CEP.
+  private exigirEnderecoCoerente(
+    endereco: EnderecoCep,
+    informado: { city?: string | null; state?: string | null },
+  ) {
+    const divergencias = conciliarComCep(endereco, informado);
+    if (divergencias.length)
+      throw new BadRequestException({
+        message: 'Dados inválidos',
+        erros: divergencias.map(({ campo, mensagem }) => ({ campo, mensagem })),
+      });
+  }
+
+  // Na edição o CEP só é consultado quando o endereço muda, e registros antigos continuam editáveis.
+  private async validarEnderecoDaEdicao(id: string, input: EditarUsinaDto): Promise<EditarUsinaDto> {
+    if (input.postalCode === undefined && input.city === undefined && input.state === undefined) return input;
+    const atual = await this.prisma.plant.findUnique({
+      where: { id },
+      select: { postalCode: true, city: true, state: true },
+    });
+    if (!atual) throw new NotFoundException('Usina não encontrada');
+    const cepEfetivo = input.postalCode ?? atual.postalCode;
+    if (!cepEfetivo) return input;
+    const endereco = await this.consultarCep(cepEfetivo).catch((erro: unknown) => {
+      // CEP antigo, não alterado agora, que o serviço não reconhece: é um registro legado e a edição
+      // de outros campos não deve ficar bloqueada por isso.
+      if (input.postalCode === undefined && erro instanceof BadRequestException) return null;
+      throw erro;
+    });
+    if (!endereco) return input;
+    this.exigirEnderecoCoerente(endereco, {
+      city: input.city ?? atual.city,
+      state: input.state ?? atual.state,
+    });
+    return {
+      ...input,
+      ...(input.postalCode !== undefined ? { postalCode: endereco.cep } : {}),
+      ...(input.city !== undefined ? { city: endereco.cidade } : {}), // nome oficial, normalizado
+    };
+  }
+
+  async criar(entrada: CriarUsinaDto, user: UsuarioAutenticado) {
+    if (!entrada.clientId) throw new BadRequestException('Selecione um cliente responsável.');
+    const endereco = await this.consultarCep(entrada.postalCode);
+    this.exigirEnderecoCoerente(endereco, entrada);
+    // Grava o CEP em 8 dígitos e a cidade com o nome oficial devolvido pelo serviço.
+    const input: CriarUsinaDto = { ...entrada, postalCode: endereco.cep, city: endereco.cidade };
     const { clientId, ...fields } = input;
     const { metadata: overrides, details } = splitPlantFields(fields);
     checkCoordinates(details);
@@ -272,7 +339,8 @@ export class PlantsService {
     });
   }
 
-  async editar(id: string, input: EditarUsinaDto, user: UsuarioAutenticado) {
+  async editar(id: string, entrada: EditarUsinaDto, user: UsuarioAutenticado) {
+    const input = await this.validarEnderecoDaEdicao(id, entrada);
     return catalogTransaction(this.prisma, async (tx) => {
       const plant = await tx.plant.findUnique({ where: { id } });
       if (!plant) throw new NotFoundException('Usina não encontrada');
@@ -371,3 +439,7 @@ export class PlantsService {
     return this.buscarPorId(id, user);
   }
 }
+
+// Mesmo formato dos erros de validação do Zod: { message, erros: [{ campo, mensagem }] }.
+const erroDeCampo = (campo: string, mensagem: string) =>
+  new BadRequestException({ message: 'Dados inválidos', erros: [{ campo, mensagem }] });

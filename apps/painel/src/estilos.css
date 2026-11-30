@@ -1159,6 +1159,66 @@ h2 {
   gap: 6px;
   font-weight: 600;
 }
+/* Formulário de usina: campo = rótulo + mensagens (as mensagens ficam FORA do <label>, para não
+   entrarem no nome acessível do campo). */
+.campo {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+/* Asterisco de obrigatório. O "/ ''" tira o texto gerado do nome acessível (o leitor de tela já
+   anuncia "obrigatório" por causa do atributo required). */
+.catalogo-usinas label.obrigatorio::after {
+  content: ' *';
+  content: ' *' / '';
+  color: var(--vermelho);
+  font-weight: 700;
+}
+.erro-campo {
+  color: var(--vermelho);
+  font-size: 13px;
+  font-weight: 600;
+}
+.catalogo-usinas input[aria-invalid='true'],
+.catalogo-usinas select[aria-invalid='true'] {
+  border-color: var(--vermelho);
+  box-shadow: 0 0 0 1px var(--vermelho);
+}
+.catalogo-usinas input[readonly] {
+  background: var(--fundo);
+  color: var(--texto-sutil);
+}
+.cep-status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-sutil);
+}
+.cep-status:empty {
+  display: none;
+}
+.cep-status.ok-cep {
+  color: var(--verde-escuro);
+  font-weight: 600;
+}
+.catalogo-usinas .link-botao {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--azul-escuro);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.aviso-cadastro {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ambar-claro);
+  color: var(--ambar-texto);
+  font-size: 14px;
+}
 .catalogo-usinas input,
 .catalogo-usinas select {
   width: 100%;

@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@n
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { contextoDaRequisicao } from './request-context';
+import { ServicoExternoIndisponivelException } from './servico-externo-indisponivel.exception';
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -26,7 +27,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return;
     }
     response.setHeader('Cache-Control', 'no-store');
-    if (statusCode < 500 && exception instanceof HttpException) {
+    // Erros 5xx escondem a mensagem original, exceto a de serviço externo indisponível,
+    // que é escrita para a pessoa usuária.
+    if (
+      (statusCode < 500 || exception instanceof ServicoExternoIndisponivelException) &&
+      exception instanceof HttpException
+    ) {
       // O roteador inclui o caminho solicitado em alguns erros, inclusive em rotas inexistentes.
       if (!host.switchToHttp().getRequest<Request>().route) {
         response.status(statusCode).json({

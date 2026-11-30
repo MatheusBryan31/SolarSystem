@@ -47,6 +47,9 @@ export const snapshotSchema = metadataSchema
   .extend({
     ...sampleSchema.shape,
     externalId: z.string().min(1).max(300),
+    // Opcionais: descobertas antigas não têm localização e continuam válidas.
+    latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+    longitude: z.number().finite().min(-180).max(180).nullable().optional(),
   })
   .strict();
 export type Snapshot = z.infer<typeof snapshotSchema>;

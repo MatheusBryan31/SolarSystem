@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const { accessibility } = require('./quality.cjs');
+const { enderecoDoCep, preencherCadastro } = require('./cadastro.cjs');
 
 let server, browser, origin;
 const usuario = { id: 'admin', nome: 'Admin', email: 'admin@example.test', role: 'ADMIN' };
@@ -59,6 +60,10 @@ async function abrir(t, rota, interceptar) {
     const p = new URL(route.request().url()).pathname;
     const method = route.request().method();
     calls.push({ p, method });
+    if (p.startsWith('/api/cep/')) {
+      await route.fulfill({ json: enderecoDoCep(p.split('/').pop()) });
+      return;
+    }
     if (await interceptar?.(route, p, method)) return;
     const dados = {
       '/api/auth/me': usuario,
@@ -194,8 +199,7 @@ test('usina mantém indicador, trata erro de rede, permite tentar novamente e pr
       return true;
     }
   });
-  await page.getByLabel('Nome Usina', { exact: true }).fill('Usina Nova');
-  await page.getByLabel('Cliente responsável', { exact: true }).selectOption('c1');
+  await preencherCadastro(page, { nome: 'Usina Nova' });
   assert.equal(await page.getByRole('button', { name: 'Excluir usina' }).count(), 0);
   await duplicar(page.locator('form'));
   await status(page, 'Salvando usina...').waitFor();
@@ -704,7 +708,7 @@ test('cadastro unificado dentro da usina preserva rascunho, trata duplicidade e 
   await page
     .locator('form')
     .evaluate((el) => el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-  await page.getByRole('alert').filter({ hasText: 'Selecione um cliente responsável.' }).waitFor();
+  await page.locator('#erro-clientId').filter({ hasText: 'Selecione um cliente responsável' }).waitFor();
   assert.equal(total('/plants', 'POST'), 0);
   await page.getByRole('button', { name: 'Cadastrar novo cliente', exact: true }).click();
   let dialog = page.getByRole('dialog', { name: 'Cadastrar novo cliente' });
@@ -730,6 +734,13 @@ test('cadastro unificado dentro da usina preserva rascunho, trata duplicidade e 
   assert.equal(await page.getByLabel('Logradouro', { exact: true }).inputValue(), 'Rua preservada');
   await page.getByLabel('Pesquisar cliente', { exact: true }).fill('Teste');
   assert.equal(await page.getByLabel('Cliente responsável', { exact: true }).locator('option').count(), 3);
+  // Completa os demais campos obrigatórios; o logradouro digitado é preservado (o CEP não traz logradouro).
+  await page.getByLabel('Potência instalada (kWp)', { exact: true }).fill('25');
+  await page.getByLabel('Tipo de instalação').selectOption('ROOFTOP');
+  await page.getByLabel('CEP', { exact: true }).fill('39900-000');
+  await page.getByText('CEP encontrado').waitFor();
+  await page.getByLabel('Latitude', { exact: true }).fill('-16.18');
+  await page.getByLabel('Longitude', { exact: true }).fill('-40.69');
   await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
   await page.waitForURL('**/usinas/p1');
   assert.equal(total('/plants', 'POST'), 1);

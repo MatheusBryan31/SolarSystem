@@ -6,6 +6,8 @@ import {
   type ProviderAdapter,
   type UsinaLida,
 } from '../provider.types';
+import { coordenadasDemo } from './demo-geo';
+import { MUNICIPIOS_JEQUITINHONHA } from './demo-geo-dados';
 import { FUSO, MODO_USINAS_MANUAIS, NASCER, POR, arredondar, horaLocal, numeroDaChave } from './demo-solar';
 
 // Mantido para quem já importava daqui.
@@ -15,15 +17,12 @@ export { horaLocal };
  * UM ADAPTADOR: a plataforma de DEMONSTRAÇÃO.
  * Gera usinas simuladas com uma curva solar realista. Serve para desenvolver e apresentar
  * o sistema sem depender de credenciais reais de nenhum fabricante.
+ *
+ * As usinas simuladas ficam em municípios do Vale do Jequitinhonha (MG), com latitude e
+ * longitude FICTÍCIAS sorteadas dentro do contorno oficial do município (ver demo-geo.ts).
+ * Os pontos são determinísticos: a mesma semente gera sempre as mesmas posições.
  */
 
-const CIDADES = [
-  ['Almenara', 'MG'],
-  ['Rubim', 'MG'],
-  ['Jacinto', 'MG'],
-  ['Jequitinhonha', 'MG'],
-  ['Havai do Jacinto', 'MG'],
-] as const;
 const NOMES = [
   'Residência Almeida',
   'Padaria Pão Dourado',
@@ -77,7 +76,12 @@ export class DemoAdapter implements ProviderAdapter {
 
     return Array.from({ length: this.quantidade(credenciais) }, (_, i): UsinaLida => {
       const chave = `${semente}:${i}`;
-      const [cidade, estado] = CIDADES[Math.floor(numeroDaChave(`${chave}:cidade`) * CIDADES.length)];
+      const municipio =
+        MUNICIPIOS_JEQUITINHONHA[
+          Math.floor(numeroDaChave(`${chave}:cidade`) * MUNICIPIOS_JEQUITINHONHA.length)
+        ];
+      const { nome: cidade, uf: estado } = municipio;
+      const { latitude, longitude } = coordenadasDemo(chave, municipio);
       const capacidadeKwp = arredondar(5 + numeroDaChave(`${chave}:kwp`) * 145, 2); // 5 a 150 kWp
       const picoKw = capacidadeKwp * 0.8; // perdas reais: calor, sujeira, cabos, inversor
 
@@ -97,6 +101,8 @@ export class DemoAdapter implements ProviderAdapter {
         capacityKwp: capacidadeKwp,
         city: cidade,
         state: estado,
+        latitude,
+        longitude,
         status,
         currentPowerKw: arredondar(potenciaKw, 3),
         todayEnergyKwh: arredondar(energiaHojeKwh, 2),
