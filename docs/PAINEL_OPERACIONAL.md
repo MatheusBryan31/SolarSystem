@@ -1,5 +1,7 @@
 # Painel operacional React — Premium Blue
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 Implementação em `apps/painel`, preservando o shell, tokens de cor, tipografia, imagem, cartões e formulários existentes. Não houve alteração da API, migrations, interface HTML antiga ou dados persistidos.
 
 ## Páginas e integração

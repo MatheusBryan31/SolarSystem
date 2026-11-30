@@ -59,6 +59,8 @@ async function abrir(t, { role = 'ADMIN', viewport } = {}) {
     cepChamadas: [],
     cep: null, // (digitos, route) => Promise: sobrescreve a resposta padrão do CEP
     posts: [],
+    inversorPosts: [],
+    falhaInversor: false,
     patches: [],
     respostaPost: null,
     usina: { ...usinaBase },
@@ -94,6 +96,18 @@ async function abrir(t, { role = 'ADMIN', viewport } = {}) {
       return;
     } else if (pathname === '/api/clients') dados = envelope([{ id: 'c1', name: 'Cliente Teste' }]);
     else if (pathname === '/api/alerts') dados = envelope([]);
+    else if (/^\/api\/plants\/[^/]+\/inverters$/.test(pathname) && metodo === 'POST') {
+      estado.inversorPosts.push(route.request().postDataJSON());
+      if (estado.falhaInversor) {
+        status = 400;
+        dados = { statusCode: 400, message: 'Escolha um dos modelos de inversor do catálogo.' };
+      } else {
+        status = 201;
+        dados = { id: 'i1', ...route.request().postDataJSON() };
+      }
+    } else if (/^\/api\/plants\/[^/]+\/inverters$/.test(pathname)) dados = envelope([]);
+    else if (pathname === '/api/inverter-catalog')
+      dados = { definitivo: false, itens: [{ manufacturer: 'Demonstrativo', model: 'DEMO-5K' }] };
     else if (pathname === '/api/plants' && metodo === 'POST') {
       const corpo = route.request().postDataJSON();
       estado.posts.push(corpo);
@@ -458,4 +472,42 @@ test('perfil CLIENT não cadastra usina nem consulta o CEP', async (t) => {
   await page.getByText('Cadastro permitido somente à equipe.').waitFor();
   assert.equal(await campoCep(page).count(), 0);
   assert.equal(estado.cepChamadas.length, 0);
+});
+
+test('inversores informados no cadastro são validados e enviados depois da usina', async (t) => {
+  const { page, estado } = await abrir(t);
+  await page.goto(origem + '/usinas/cadastro');
+  await preencherCadastro(page, {});
+  await page.getByRole('button', { name: 'Adicionar inversor', exact: true }).click();
+  // Inversor incompleto: o front-end barra, mostra o erro junto do campo e NADA é enviado.
+  await salvar(page).click();
+  await page.getByText('Escolha um dos modelos do catálogo.').first().waitFor();
+  await page.getByText('Informe o número de série.').waitFor();
+  assert.equal(estado.posts.length, 0);
+  // Completo: a usina é criada e, em seguida, o inversor é enviado com a grafia do catálogo.
+  await page.getByLabel('Modelo do inversor 1').selectOption({ label: 'Demonstrativo · DEMO-5K' });
+  await page.getByLabel('Número de série do inversor 1').fill(' SN-100 ');
+  await salvar(page).click();
+  await page.waitForURL('**/usinas/p1');
+  assert.equal(estado.posts.length, 1);
+  assert.deepEqual(estado.inversorPosts, [
+    { manufacturer: 'Demonstrativo', model: 'DEMO-5K', serialNumber: 'SN-100' },
+  ]);
+  assert.deepEqual(estado.erros, []);
+});
+
+test('falha ao salvar um inversor não desfaz a usina e o aviso lista o que ficou de fora', async (t) => {
+  const { page, estado } = await abrir(t);
+  estado.falhaInversor = true;
+  await page.goto(origem + '/usinas/cadastro');
+  await preencherCadastro(page, {});
+  await page.getByRole('button', { name: 'Adicionar inversor', exact: true }).click();
+  await page.getByLabel('Modelo do inversor 1').selectOption({ label: 'Demonstrativo · DEMO-5K' });
+  await page.getByLabel('Número de série do inversor 1').fill('SN-200');
+  await salvar(page).click();
+  await page.waitForURL('**/usinas/p1');
+  const alerta = page.getByRole('alert').filter({ hasText: 'não foram salvos' });
+  await alerta.waitFor();
+  assert.match(await alerta.innerText(), /SN-200/);
+  assert.equal(estado.posts.length, 1);
 });

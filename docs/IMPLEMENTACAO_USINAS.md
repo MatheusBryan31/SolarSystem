@@ -1,5 +1,7 @@
 # Implementação do cadastro único de usinas
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 Implementação da [modelagem aprovada](MODELAGEM_USINAS.md). A migration de exclusão foi **aplicada ao banco principal em 29/11/2026, após autorização explícita e backup com restauração verificada**. Novas alterações de banco continuam dependendo de backup, conferência e autorização próprios.
 
 ## O que foi implementado

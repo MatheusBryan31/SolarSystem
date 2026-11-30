@@ -6,12 +6,12 @@ export const novaSenhaSchema = z
   .min(10, 'A senha deve ter pelo menos 10 caracteres')
   .refine((senha) => Buffer.byteLength(senha, 'utf8') <= 72, 'Use no máximo 72 bytes na senha');
 
-export const recuperarSenhaSchema = loginSchema.pick({ email: true });
-export const redefinirSenhaSchema = z.object({
+export const recuperarSenhaSchema = z.strictObject({ email: loginSchema.shape.email });
+export const redefinirSenhaSchema = z.strictObject({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Link inválido ou expirado'),
   novaSenha: novaSenhaSchema,
 });
-export const alterarSenhaSchema = z.object({
+export const alterarSenhaSchema = z.strictObject({
   senhaAtual: z.string().min(1).max(1024),
   novaSenha: novaSenhaSchema,
 });

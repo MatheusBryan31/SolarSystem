@@ -115,6 +115,11 @@ async function main() {
         'demo-coordinates',
         'plants-cadastro',
         'plant-deletion',
+        'seed-demo',
+        'persistencia',
+        'seed-demo-dados',
+        'relatorios-isolamento',
+        'desempenho-listagem',
       ],
       {
         stdio: 'inherit',

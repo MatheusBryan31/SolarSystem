@@ -26,7 +26,9 @@
     "db:backfill-demo-coordinates": "tsx prisma/backfill-demo-coordinates.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "db:seed:demo": "tsx prisma/seed-demo.ts",
+    "db:seed:demo:dados": "tsx prisma/seed-demo-dados.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

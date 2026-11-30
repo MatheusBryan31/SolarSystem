@@ -18,7 +18,6 @@
     "build": "npm run build:api && npm run build:painel",
     "test:api": "npm test -w apps/api -- --runInBand",
     "test:e2e": "npm run test:e2e -w apps/api -- --runInBand",
-    "test:web": "npm --prefix apps/web/tests test",
     "test:painel": "npm test -w apps/painel",
     "test:sql": "npm run build:api && node --test apps/api/test/core-integrity.test.cjs apps/api/test/plant-migration.test.cjs apps/api/test/inverter-migration.test.cjs apps/api/test/plant-details-migration.test.cjs apps/api/test/measurement-migration.test.cjs apps/api/test/alerts-reports.test.cjs",
     "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/painel",

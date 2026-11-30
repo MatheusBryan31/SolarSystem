@@ -1,5 +1,7 @@
 # Unificação do modelo de usinas — Tarefa 07
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 Data: 23/11/2026. Base: `main`, commit `e4f273d`, árvore inicialmente limpa. A aprovação da [proposta da Tarefa 06](MODELAGEM_USINAS.md) foi concedida na conversa: “li e aprovo, pode implementar”. Isso autoriza a implementação, não a aplicação em banco real.
 
 ## Modelo e situação encontrada

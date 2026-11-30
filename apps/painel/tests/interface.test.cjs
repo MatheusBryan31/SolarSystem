@@ -253,3 +253,40 @@ test('cartões da Visão Geral: nomes não parecem links padrão do navegador', 
   assert.notEqual(estilo.cor, 'rgb(0, 0, 238)');
   assert.notEqual(estilo.cor, 'rgb(85, 26, 139)');
 });
+
+test('usina inexistente (404) e falha de conexão mostram mensagem clara, sem quebrar a tela', async (t) => {
+  const { page, estado, url } = await ambiente(t);
+  // 404: a API não conhece o registro.
+  await page.goto(url + '/usinas/00000000-0000-4000-8000-000000000000');
+  const alerta = page.getByRole('alert').first();
+  await alerta.waitFor();
+  assert.ok((await alerta.innerText()).trim().length > 0);
+  await accessibility(page, 'registro inexistente');
+  // Falha de conexão: a requisição é derrubada; a tela informa e oferece nova tentativa.
+  await page.route('**/api/plants/p1', (route) => route.abort('failed'));
+  await page.goto(url + '/usinas/p1');
+  await page.getByRole('alert').first().waitFor();
+  assert.deepEqual(estado.erros, []);
+});
+
+// Larguras pedidas na homologação: desktop largo, notebook, tablet e celulares. Sem rolagem horizontal
+// do documento e sem violações de acessibilidade nas telas principais.
+for (const largura of [1920, 1366, 1024, 768, 390, 360]) {
+  test(`telas principais em ${largura}px: sem rolagem horizontal e sem problemas de acessibilidade`, async (t) => {
+    const { page, estado, url } = await ambiente(t, { viewport: { width: largura, height: 900 } });
+    for (const rota of ['', 'usinas', 'usinas/cadastro', 'usinas/p1', 'alarmes', 'relatorios', 'clientes']) {
+      await page.goto(`${url}/${rota}`);
+      await page.locator('main').waitFor();
+      await page.waitForTimeout(250);
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+        true,
+        `rolagem horizontal em /${rota} a ${largura}px`,
+      );
+    }
+    await page.goto(`${url}/usinas`);
+    await page.getByRole('heading', { name: /Cadastros \(\d+\)/ }).waitFor();
+    await accessibility(page, `lista de usinas a ${largura}px`);
+    assert.deepEqual(estado.erros, []);
+  });
+}

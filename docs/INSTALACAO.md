@@ -4,15 +4,14 @@ Guia para ambiente **local de desenvolvimento**, usando PowerShell na raiz do re
 
 ## Pré-requisitos
 
-| Ferramenta | Versão/configuração                                                      |
-| ---------- | ------------------------------------------------------------------------ |
-| Node.js    | **26.13.1**, conforme `.nvmrc`; instalar com npm                         |
-| npm        | Versão fornecida com o Node 26; lockfile raiz v3                         |
-| Git        | Cliente Git para Windows                                                 |
-| PostgreSQL | **17**, com SQL Shell (`psql`) ou pgAdmin                                |
-| Navegador  | Edge/Chrome atual para uso; Edge ou Chromium Playwright para testes HTML |
-| Python     | **3**, somente para servir manualmente o protótipo HTML                  |
-| Editor     | VS Code opcional; recomendações em `.vscode/extensions.json`             |
+| Ferramenta | Versão/configuração                                                              |
+| ---------- | -------------------------------------------------------------------------------- |
+| Node.js    | **26.13.1**, conforme `.nvmrc`; instalar com npm                                 |
+| npm        | Versão fornecida com o Node 26; lockfile raiz v3                                 |
+| Git        | Cliente Git para Windows                                                         |
+| PostgreSQL | **17**, com SQL Shell (`psql`) ou pgAdmin                                        |
+| Navegador  | Edge/Chrome atual para uso; Edge ou Chromium Playwright para os testes do painel |
+| Editor     | VS Code opcional; recomendações em `.vscode/extensions.json`                     |
 
 Downloads oficiais: [Node.js](https://nodejs.org/en/download), [Git para Windows](https://git-scm.com/downloads/win), [PostgreSQL para Windows](https://www.postgresql.org/download/windows/).
 
@@ -121,7 +120,7 @@ npm run db:generate -w apps/api
 
 `npm ci` instala as resoluções do lockfile e recria `node_modules`; não atualiza o lockfile para conciliar manifestos divergentes. [Referência oficial do npm](https://docs.npmjs.com/cli/v11/commands/npm-ci/). O `postinstall` da API já executa `prisma generate`; o segundo comando deixa explícita a geração e é útil se os scripts foram desativados na instalação. Gerar o cliente não aplica migrations, não cria usuários e não conecta por si só a um banco para sincronizar dados.
 
-Os workspaces raiz incluem `apps/api` e `apps/painel`. Os testes HTML ficam em `apps/web/tests`, com instalação separada. Não instale TypeScript/Jest globalmente para substituir as versões locais: API e painel resolvem versões distintas de TypeScript.
+Os workspaces raiz são `apps/api` e `apps/painel`. Não instale TypeScript/Jest globalmente para substituir as versões locais: API e painel resolvem versões distintas de TypeScript.
 
 ## Aplicar migrations existentes
 
@@ -250,7 +249,7 @@ npm run preview -w apps/painel
 
 ## Testes e qualidade
 
-Também estão disponíveis na raiz: `npm run build` (API e painel), `npm run test:api`, `npm run test:e2e` e `npm run test:web`. O último encaminha ao pacote isolado `apps/web/tests`; instalar dependências na raiz não instala as ferramentas desse pacote.
+Também estão disponíveis na raiz: `npm run build` (API e painel), `npm run test:api` e `npm run test:e2e`. Os testes do painel (`npm run test:painel`) usam Playwright, instalado pelo `npm ci` da raiz.
 
 `npm run check` executa `format:check`, `typecheck` e `lint:check`, sem correções, serviços ou banco. Para na primeira falha. Na Tarefa 05, dois documentos históricos apresentaram formatação pendente; TypeScript e ESLint passaram separadamente. Consulte os [comandos e resultados no README](../README.md#comandos-padronizados-na-raiz).
 
@@ -284,58 +283,81 @@ Set-Location ../..
 
 Não usar `npm run lint -w apps/api` em auditoria de leitura: contém `--fix`. Da mesma forma, `npm run format` e os scripts `format` dos workspaces escrevem arquivos. Não há script de lint/testes do painel React; seu `build` inclui `tsc --noEmit`.
 
-### Testes HTML com Edge instalado
+### Testes do painel (navegador)
 
-Na raiz:
+Na raiz, com Edge instalado:
 
 ```powershell
-Set-Location apps/web/tests
-npm ci
 $env:BROWSER_CHANNEL = 'msedge'
-npm test
+npm run test:painel
 Remove-Item Env:BROWSER_CHANNEL
-Set-Location ../../..
 ```
 
-Alternativa com Chromium gerenciado pelo Playwright: após `npm ci`, execute `npx --no-install playwright install chromium`, deixe `BROWSER_CHANNEL` ausente e rode `npm test`. O download do navegador exige rede e espaço; o comando não instala dependências do projeto inteiro.
+Alternativa com Chromium do Playwright: `npm exec -w apps/painel -- playwright install chromium` e rode `npm run test:painel` sem `BROWSER_CHANNEL`. Os testes sobem um servidor Vite temporário e simulam a API; não tocam em banco nem no perfil pessoal do navegador.
 
-A suíte cria servidor temporário e contextos isolados, sem modificar o perfil pessoal do navegador nem usar API/banco. Seis casos cobrem os fluxos legados, conflitos/erros de armazenamento e reflow; não há integração automática dos dados antigos no React.
-
-## Executar apenas o protótipo HTML
-
-Com Python 3, sem precisar de API/PostgreSQL:
+### Testes com PostgreSQL real e descartável
 
 ```powershell
-py -3 -m http.server 5174 --bind 127.0.0.1 --directory apps/web
+node apps/api/test/run-plant-deletion-postgres.cjs
 ```
 
-Abra [http://127.0.0.1:5174/paginas/login.html](http://127.0.0.1:5174/paginas/login.html). A porta 5174 evita competir com o Vite. **Se seus cadastros estavam na porta 5173 ou em localhost, esse novo endereço não os mostrará**. Para reencontrá-los, use exatamente a origem/perfil anterior; pare o React se precisar reutilizar a porta.
+O script inicia um cluster PostgreSQL temporário, aplica **todas** as migrations, executa as suítes E2E que dependem de banco real (isolamento entre clientes, exclusões, cadastro de usinas, mapa, DEMO) e descarta o cluster. Nunca usa o banco principal.
 
-Os dados ficam em `solaris.plants.v1`; a preferência de e-mail em `solarsystem.rememberedEmail`. Não limpar localStorage para solucionar problemas. O CSV é um resumo filtrado, não backup completo. Leia a [estratégia de preservação](ESTRATEGIA_FRONTEND.md) antes de transferir qualquer cadastro.
+> O antigo protótipo HTML (`apps/web`) foi descontinuado e removido; os fluxos dele existem no painel React. Seu histórico permanece no Git.
+
+## Ambiente demonstrativo
+
+Para apresentar o sistema com os três perfis e dados **fictícios**, use o seed demonstrativo (separado do `db:seed` do administrador). Ele **só roda se você pedir de propósito**, recusa `NODE_ENV=production` e bancos que não sejam locais, é repetível e **nunca apaga nem sobrescreve** dados (uma conta demo que já existe não tem a senha trocada).
+
+```powershell
+$env:SEED_DEMO_CONFIRM = 'SIM'
+$env:SEED_DEMO_PASSWORD = 'escolha-uma-senha-com-10-ou-mais-caracteres'
+npm run db:seed:demo -w apps/api
+Remove-Item Env:SEED_DEMO_CONFIRM, Env:SEED_DEMO_PASSWORD
+```
+
+Cria: um cliente fictício; as contas `demo.admin@example.test` (ADMIN), `demo.operador@example.test` (OPERATOR) e `demo.cliente@example.test` (CLIENT, vinculada ao cliente); e duas usinas `Demo Usina ...` com um inversor do catálogo cada. A senha vem da variável de ambiente e não é impressa nem gravada em arquivo.
+
+**Segunda etapa (integração DEMO, medições e alarmes):** com a API **ligada** (`npm run dev:api`), rode:
+
+```powershell
+$env:SEED_DEMO_CONFIRM = 'SIM'
+$env:SEED_DEMO_PASSWORD = 'a-mesma-senha-do-passo-anterior'
+npm run db:seed:demo:dados -w apps/api -- --alarme
+Remove-Item Env:SEED_DEMO_CONFIRM, Env:SEED_DEMO_PASSWORD
+```
+
+Ela faz login como o ADMIN demo e usa a **própria API** (o mesmo caminho do botão "Gerar dados de demonstração") para ligar o provedor DEMO às duas usinas: cria a integração DEMO e grava cerca de 30 dias de medições **simuladas** no PostgreSQL. É repetível (usinas já ativas são puladas) e só aceita API local. O `--alarme` simula uma **perda de comunicação** na "Demo Usina Jequitinhonha" (recua a hora da última leitura): a **regra real** de alarme a detecta em até ~1 minuto e abre um alarme crítico para você reconhecer/resolver. Na próxima sincronização (a cada `SYNC_INTERVAL_MIN` minutos) a usina volta a receber leituras e o alarme se resolve sozinho.
+
+Relatórios e gráficos já funcionam com esses dados (Relatórios → escolher a usina → período). Também dá para gerar os dados pelo painel: ADMIN → detalhes da usina → **Gerar dados de demonstração**.
+
+**Dependência de internet:** o mapa baixa tiles do OpenStreetMap e o cadastro consulta o ViaCEP. Sem internet o mapa fica sem fundo (marcadores e o resto do painel continuam) e o CEP não é confirmado, o que impede novos cadastros de usina. Para a apresentação, teste antes na rede do local.
+
+**Recuperação se a demonstração falhar:** (1) `GET /api/health` deve responder; (2) reinicie API e painel; (3) se faltarem dados, rode o seed de novo (é seguro repetir); (4) como último recurso, restaure o backup feito antes ([BANCO_DE_DADOS.md](BANCO_DE_DADOS.md#backup-e-recuperação)). Faça o backup **antes** da apresentação.
 
 ## Problemas comuns
 
-| Sintoma                           | Conferir/solução                                                                                     |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `node`/`npm` não reconhecido      | Instalação/PATH; reabrir terminal; conferir Node 26 e npm                                            |
-| `npm.ps1` bloqueado               | Usar `npm.cmd`; não desativar políticas globalmente                                                  |
-| `EBADENGINE`                      | Versão efetiva do Node e `.nvmrc`; mínimo da raiz ainda não expressa todos os requisitos             |
-| `npm ci` acusa divergência        | Conferir branch, manifestos e lockfile; não apagar lockfile para esconder o problema                 |
-| Prisma Client não gerado          | `npm run db:generate -w apps/api`; conferir instalação concluída                                     |
-| Variáveis de ambiente inválidas   | Preencher `.env`, especialmente DATABASE_URL/JWT_SECRET; reiniciar API                               |
-| Conexão/senha PostgreSQL falha    | Instância, serviço, host, porta 5432/5433, usuário e senha codificada na URL                         |
-| Migration pede reset              | Interromper; conferir banco/histórico e backup. Instalação usa `db:deploy`, não reset                |
-| Login 401                         | Verificar usuário ativo, e-mail e senha no banco correto; repetir seed não redefine senha existente  |
-| `/auth/me` 401 ao abrir login     | Sem sessão é esperado; se persistir após login, conferir cookie, host e HTTPS/NODE_ENV               |
-| 403                               | Perfil sem permissão; não remover guards para contornar                                              |
-| `/` da API retorna 404            | Usar `/api/health`; frontend é servido separadamente pelo Vite                                       |
-| Painel vazio                      | Não há usinas sincronizadas/visíveis ao perfil; seed cria apenas administrador                       |
-| API indisponível/proxy falha      | API iniciada em 3333 e destino em `vite.config.ts`; conferir terminais                               |
-| `EADDRINUSE`/Vite usa 5174        | Processo já usa a porta; encerrar instância conhecida ou alinhar configuração, sem confundir origens |
-| E2E acusa ESM                     | Usar `npm run test:e2e -w apps/api`, que inclui VM Modules, e runtime compatível                     |
-| Playwright não encontra navegador | Usar Edge com `BROWSER_CHANNEL=msedge` ou instalar Chromium da versão local do Playwright            |
-| Cadastros legados desapareceram   | Conferir perfil, esquema, hostname e porta originais; não restaurar apagando dados                   |
-| Caracteres estranhos              | Arquivos em UTF-8; conferir encoding do terminal/editor antes de regravar fontes                     |
+| Sintoma                           | Conferir/solução                                                                                    |
+| --------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `node`/`npm` não reconhecido      | Instalação/PATH; reabrir terminal; conferir Node 26 e npm                                           |
+| `npm.ps1` bloqueado               | Usar `npm.cmd`; não desativar políticas globalmente                                                 |
+| `EBADENGINE`                      | Versão efetiva do Node e `.nvmrc`; mínimo da raiz ainda não expressa todos os requisitos            |
+| `npm ci` acusa divergência        | Conferir branch, manifestos e lockfile; não apagar lockfile para esconder o problema                |
+| Prisma Client não gerado          | `npm run db:generate -w apps/api`; conferir instalação concluída                                    |
+| Variáveis de ambiente inválidas   | Preencher `.env`, especialmente DATABASE_URL/JWT_SECRET; reiniciar API                              |
+| Conexão/senha PostgreSQL falha    | Instância, serviço, host, porta 5432/5433, usuário e senha codificada na URL                        |
+| Migration pede reset              | Interromper; conferir banco/histórico e backup. Instalação usa `db:deploy`, não reset               |
+| Login 401                         | Verificar usuário ativo, e-mail e senha no banco correto; repetir seed não redefine senha existente |
+| `/auth/me` 401 ao abrir login     | Sem sessão é esperado; se persistir após login, conferir cookie, host e HTTPS/NODE_ENV              |
+| 403                               | Perfil sem permissão; não remover guards para contornar                                             |
+| `/` da API retorna 404            | Usar `/api/health`; frontend é servido separadamente pelo Vite                                      |
+| Painel vazio                      | Não há usinas sincronizadas/visíveis ao perfil; seed cria apenas administrador                      |
+| API indisponível/proxy falha      | API iniciada em 3333 e destino em `vite.config.ts`; conferir terminais                              |
+| `EADDRINUSE` na 5173 ou 3333      | Processo já usa a porta; encerrar a instância conhecida, sem confundir origens (`WEB_ORIGIN`)       |
+| E2E acusa ESM                     | Usar `npm run test:e2e -w apps/api`, que inclui VM Modules, e runtime compatível                    |
+| Playwright não encontra navegador | Usar Edge com `BROWSER_CHANNEL=msedge` ou instalar Chromium da versão local do Playwright           |
+| Cadastros legados desapareceram   | Conferir perfil, esquema, hostname e porta originais; não restaurar apagando dados                  |
+| Caracteres estranhos              | Arquivos em UTF-8; conferir encoding do terminal/editor antes de regravar fontes                    |
 
 ## Referências do projeto
 

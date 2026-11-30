@@ -94,7 +94,6 @@ export function Layout() {
     ...(usuario.role !== 'CLIENT'
       ? [{ para: '/usinas/cadastro', rotulo: 'Cadastro', icone: 'mais' as const }]
       : []),
-    { para: '/inversores', rotulo: 'Inversores', icone: 'raio' },
     { para: '/clientes', rotulo: 'Clientes', icone: 'usuario' },
     ...(usuario.role === 'ADMIN'
       ? [{ para: '/usuarios', rotulo: 'Usuários', icone: 'cadeado' as const }]

@@ -42,4 +42,27 @@ export class AuthService {
       usuario: { id: usuario.id, nome: usuario.name, email: usuario.email, role: usuario.role },
     };
   }
+
+  /*
+   * LOGOUT COM REVOGAÇÃO. Apagar o cookie só limpa o navegador: um token copiado antes continuaria
+   * válido até expirar. Por isso o logout também incrementa a versão de sessão do usuário, e o
+   * AuthGuard passa a recusar qualquer token emitido antes (mesmo mecanismo da troca de senha).
+   * Só age se o token for autêntico e ainda corresponder à versão atual; token inválido, vencido ou
+   * já revogado é ignorado em silêncio (o logout continua idempotente e nunca revela nada).
+   * Limitação documentada: a versão é por usuário, então sair em um aparelho encerra todos.
+   */
+  async encerrarSessao(token: string | undefined): Promise<void> {
+    if (!token) return;
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwt.verifyAsync<JwtPayload>(token);
+    } catch {
+      return;
+    }
+    if (typeof payload?.sub !== 'string' || !payload.sub) return;
+    await this.prisma.user.updateMany({
+      where: { id: payload.sub, sessionVersion: payload.sv ?? 0 },
+      data: { sessionVersion: { increment: 1 } },
+    });
+  }
 }

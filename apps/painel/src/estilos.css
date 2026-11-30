@@ -1877,7 +1877,6 @@ h2 {
   margin-bottom: 20px;
   scroll-margin-top: 100px;
 }
-.estado-carregando,
 .estado-vazio {
   margin: 12px 0;
   padding: 16px;
@@ -2175,4 +2174,28 @@ h2 {
   .tabela-usinas td.acoes-linha::before {
     display: none;
   }
+}
+
+/* Inversores informados no cadastro da usina */
+.inversor-novo {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+  padding: 14px;
+  border: 1px dashed var(--borda);
+  border-radius: 12px;
+  background: var(--superficie-2);
+}
+.inversor-novo .remover-inversor {
+  align-self: end;
+}
+
+/* Itens da grade do catálogo podem encolher: uma tabela larga rola dentro do cartão, não a página. */
+.catalogo-usinas > * {
+  min-width: 0;
+}
+.lista-usinas {
+  max-width: 100%;
 }

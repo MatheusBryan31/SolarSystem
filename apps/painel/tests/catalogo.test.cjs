@@ -53,6 +53,9 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
     if (pathname === '/api/auth/me')
       data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
     else if (pathname === '/api/alerts') data = envelope([]);
+    else if (/^\/api\/plants\/[^/]+\/inverters$/.test(pathname)) data = envelope([]);
+    else if (pathname === '/api/inverter-catalog')
+      data = { definitivo: false, itens: [{ manufacturer: 'Demonstrativo', model: 'DEMO-5K' }] };
     else if (pathname.startsWith('/api/cep/')) data = enderecoDoCep(pathname.split('/').pop());
     else if (pathname === '/api/clients') data = envelope([{ id: 'c1', name: 'Cliente do catálogo' }]);
     else if (pathname === '/api/integrations') {
@@ -268,6 +271,9 @@ test('React: sincroniza em Configurações e importa descobertas em lote com fal
     if (pathname === '/api/auth/me')
       data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
     else if (pathname === '/api/alerts') data = envelope([]);
+    else if (/^\/api\/plants\/[^/]+\/inverters$/.test(pathname)) data = envelope([]);
+    else if (pathname === '/api/inverter-catalog')
+      data = { definitivo: false, itens: [{ manufacturer: 'Demonstrativo', model: 'DEMO-5K' }] };
     else if (pathname === '/api/alerts/notification-settings')
       data = {
         enabled: false,
@@ -387,6 +393,9 @@ test('React: exclui integração em modal, mostra erro da API e oferece exclusã
     if (pathname === '/api/auth/me')
       data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
     else if (pathname === '/api/alerts') data = envelope([]);
+    else if (/^\/api\/plants\/[^/]+\/inverters$/.test(pathname)) data = envelope([]);
+    else if (pathname === '/api/inverter-catalog')
+      data = { definitivo: false, itens: [{ manufacturer: 'Demonstrativo', model: 'DEMO-5K' }] };
     else if (pathname === '/api/alerts/notification-settings')
       data = {
         enabled: false,
@@ -500,6 +509,9 @@ test('React: gera dados de demonstração em usina manual (só ADMIN), com confi
     let status = 200;
     if (pathname === '/api/auth/me') data = { id: 'u', nome: 'Usuário teste', email: 'u@example.test', role };
     else if (pathname === '/api/alerts') data = envelope([]);
+    else if (/^\/api\/plants\/[^/]+\/inverters$/.test(pathname)) data = envelope([]);
+    else if (pathname === '/api/inverter-catalog')
+      data = { definitivo: false, itens: [{ manufacturer: 'Demonstrativo', model: 'DEMO-5K' }] };
     else if (pathname === '/api/clients') data = envelope([{ id: 'c1', name: 'Cliente' }]);
     else if (pathname === '/api/plants/plant' && method === 'GET') data = usina;
     else if (pathname === '/api/plants/plant/demo' && method === 'POST') {

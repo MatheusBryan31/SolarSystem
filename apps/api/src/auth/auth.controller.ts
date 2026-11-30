@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AuthService } from './auth.service';
 import type { UsuarioAutenticado } from './auth.types';
@@ -17,7 +17,7 @@ import {
 } from './password.schema';
 import { PasswordService } from './password.service';
 import { Public } from './public.decorator';
-import { NOME_DO_COOKIE, opcoesDoCookie } from './sessao-cookie';
+import { NOME_DO_COOKIE, lerTokenDoCookie, opcoesDoCookie } from './sessao-cookie';
 
 @Controller('auth')
 export class AuthController {
@@ -50,7 +50,8 @@ export class AuthController {
   @Post('logout')
   @Header('Cache-Control', 'no-store')
   @HttpCode(204) // 204 No Content: deu certo e não há nada para devolver
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.authService.encerrarSessao(lerTokenDoCookie(req)); // revoga o token no servidor
     res.clearCookie(NOME_DO_COOKIE, opcoesDoCookie(this.producao));
   }
 

@@ -1,5 +1,7 @@
 # Cadastro unificado de clientes e contas de acesso
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 ## Responsabilidades e relacionamentos
 
 `Client` representa os dados cadastrais do titular e seu relacionamento comercial com as usinas. `User` representa autenticação, perfil e estado de acesso. `Plant` representa a instalação monitorada. As entidades permanecem separadas porque desativar uma conta não deve remover o cadastro comercial, a usina ou seu histórico.

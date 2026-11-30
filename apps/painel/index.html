@@ -12,7 +12,7 @@
           var p = localStorage.getItem('solarsystem.tema');
           var escuro =
             p === 'escuro' ||
-            ((p !== 'claro') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            (p !== 'claro' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (escuro) document.documentElement.setAttribute('data-tema', 'escuro');
         } catch (e) {}
       })();

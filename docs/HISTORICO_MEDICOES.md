@@ -1,5 +1,7 @@
 # Histórico de medições — Tarefa 10
 
+> **Registro histórico (etapa anterior).** Este documento foi escrito numa etapa anterior; o conteúdo técnico pode continuar valendo como referência detalhada, mas, em caso de divergência, prevalece a documentação vigente. O protótipo HTML (`apps/web`), os comandos `test:web` e a página independente de Inversores citados aqui foram **descontinuados e removidos** (o histórico permanece no Git). A documentação vigente está no [README](../README.md): INSTALACAO, ARQUITETURA, API, BANCO_DE_DADOS, SEGURANCA e TESTES_HOMOLOGACAO.
+
 ## Diagnóstico e decisão
 
 Branch inspecionada: `main`, sem alterações locais no início. O `ProviderAdapter.listarUsinas` retorna `UsinaLida`: potência instantânea (`currentPowerKw`), acumulador diário (`todayEnergyKwh`), acumulador total (`totalEnergyKwh`), status e `lastDataAt`. Não retorna leituras individuais de inversores, início/fim de intervalos de produção nem garantia de completude. O provedor disponível continua sendo DEMO.

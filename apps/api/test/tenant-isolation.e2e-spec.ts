@@ -1441,7 +1441,7 @@ suite('Isolamento de clientes via HTTP e PostgreSQL', () => {
     });
     expect(eventoUsina.details).toEqual({ revision: 0, fields: ['technicalNotes'], useRemote: [] });
     const criadoInversor = await post(`/plants/${planta.id}/inverters`)
-      .send({ manufacturer: 'Teste', model: 'Modelo', serialNumber: randomUUID() })
+      .send({ manufacturer: 'Demonstrativo', model: 'DEMO-10K', serialNumber: randomUUID() })
       .expect(201);
     const inversor = criadoInversor.body as { id: string; serialNumber: string };
     const arquivado = await request(app.getHttpServer())
