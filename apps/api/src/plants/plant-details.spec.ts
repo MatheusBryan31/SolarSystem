@@ -6,11 +6,24 @@ import { PlantsController } from './plants.controller';
 import { BRAZILIAN_STATES, checkCoordinates, detailsForDatabase } from './plant-details';
 import { criarUsinaSchema, editarUsinaSchema } from './plants.schemas';
 
+// Cadastro completo e válido: o mínimo que a criação aceita (campos obrigatórios).
+const completo = {
+  clientId: '11111111-1111-4111-8111-111111111111',
+  name: 'Usina',
+  capacityKwp: 25,
+  installationType: 'ROOFTOP',
+  postalCode: '39900-000',
+  street: 'Rua Solar',
+  city: 'Almenara',
+  state: 'MG',
+  latitude: -16.18,
+  longitude: -40.69,
+};
+
 describe('Informações técnicas e cadastrais', () => {
-  it('preserva cadastro mínimo e campos opcionais sem defaults que sobrescrevam dados', () => {
-    expect(
-      criarUsinaSchema.parse({ clientId: '11111111-1111-4111-8111-111111111111', name: 'Usina mínima' }),
-    ).toEqual({ clientId: '11111111-1111-4111-8111-111111111111', name: 'Usina mínima' });
+  it('a criação exige o cadastro completo e preserva os campos opcionais sem defaults que sobrescrevam dados', () => {
+    // Só os campos obrigatórios: nenhum opcional aparece com valor inventado.
+    expect(criarUsinaSchema.parse(completo)).toEqual({ ...completo, postalCode: '39900000' });
     expect(editarUsinaSchema.parse({ revision: 0, technicalNotes: null })).toEqual({
       revision: 0,
       technicalNotes: null,
@@ -21,45 +34,19 @@ describe('Informações técnicas e cadastrais', () => {
   it('aceita as 27 UFs, normaliza caixa/bordas e rejeita siglas inexistentes', () => {
     expect(new Set(BRAZILIAN_STATES).size).toBe(27);
     for (const state of BRAZILIAN_STATES) {
-      expect(
-        criarUsinaSchema.parse({
-          clientId: '11111111-1111-4111-8111-111111111111',
-          name: 'Usina',
-          state: ` ${state.toLowerCase()} `,
-        }).state,
-      ).toBe(state);
+      expect(criarUsinaSchema.parse({ ...completo, state: ` ${state.toLowerCase()} ` }).state).toBe(state);
     }
     for (const state of ['ZZ', 'BR', 'Minas Gerais', '']) {
-      expect(
-        criarUsinaSchema.safeParse({ clientId: '11111111-1111-4111-8111-111111111111', name: 'Usina', state })
-          .success,
-      ).toBe(false);
+      expect(criarUsinaSchema.safeParse({ ...completo, state }).success).toBe(false);
     }
   });
   it('normaliza CEP sem perder zeros e aceita número de endereço textual', () => {
     expect(
-      criarUsinaSchema.parse({
-        clientId: '11111111-1111-4111-8111-111111111111',
-        name: 'Usina',
-        postalCode: ' 01234-567 ',
-        addressNumber: 's/n',
-      }),
+      criarUsinaSchema.parse({ ...completo, postalCode: ' 01234-567 ', addressNumber: 's/n' }),
     ).toMatchObject({ postalCode: '01234567', addressNumber: 's/n' });
-    expect(
-      criarUsinaSchema.parse({
-        clientId: '11111111-1111-4111-8111-111111111111',
-        name: 'Usina',
-        postalCode: '01234567',
-      }).postalCode,
-    ).toBe('01234567');
+    expect(criarUsinaSchema.parse({ ...completo, postalCode: '01234567' }).postalCode).toBe('01234567');
     for (const postalCode of ['1234-567', '123456789', 'ABCDE-FGH', 12345678]) {
-      expect(
-        criarUsinaSchema.safeParse({
-          clientId: '11111111-1111-4111-8111-111111111111',
-          name: 'Usina',
-          postalCode,
-        }).success,
-      ).toBe(false);
+      expect(criarUsinaSchema.safeParse({ ...completo, postalCode }).success).toBe(false);
     }
   });
   it.each([
@@ -74,19 +61,12 @@ describe('Informações técnicas e cadastrais', () => {
     ['longitude', -180.1],
     ['longitude', 180.1],
   ])('rejeita %s=%s', (key, value) => {
-    expect(
-      criarUsinaSchema.safeParse({
-        clientId: '11111111-1111-4111-8111-111111111111',
-        name: 'Usina',
-        [key]: value,
-      }).success,
-    ).toBe(false);
+    expect(criarUsinaSchema.safeParse({ ...completo, [key]: value }).success).toBe(false);
   });
   it('aceita limites numéricos sem inventar relação AC/DC entre as potências', () => {
     expect(
       criarUsinaSchema.safeParse({
-        clientId: '11111111-1111-4111-8111-111111111111',
-        name: 'Usina',
+        ...completo,
         nominalPowerKw: 100,
         capacityKwp: 80,
         moduleTiltDegrees: 90,
@@ -96,13 +76,9 @@ describe('Informações técnicas e cadastrais', () => {
     ).toBe(true);
   });
   it('valida datas civis, ano bissexto, formato e futuro sem ajuste silencioso', () => {
-    expect(
-      criarUsinaSchema.parse({
-        clientId: '11111111-1111-4111-8111-111111111111',
-        name: 'Usina',
-        operationStartDate: '2024-02-29',
-      }).operationStartDate,
-    ).toBe('2024-02-29');
+    expect(criarUsinaSchema.parse({ ...completo, operationStartDate: '2024-02-29' }).operationStartDate).toBe(
+      '2024-02-29',
+    );
     for (const operationStartDate of [
       '2023-02-29',
       '2024-02-30',
@@ -112,13 +88,7 @@ describe('Informações técnicas e cadastrais', () => {
       '9999-01-01',
       '2024-01-01T00:00:00Z',
     ]) {
-      expect(
-        criarUsinaSchema.safeParse({
-          clientId: '11111111-1111-4111-8111-111111111111',
-          name: 'Usina',
-          operationStartDate,
-        }).success,
-      ).toBe(false);
+      expect(criarUsinaSchema.safeParse({ ...completo, operationStartDate }).success).toBe(false);
     }
     expect(detailsForDatabase({ operationStartDate: '2024-02-29' }).operationStartDate?.toISOString()).toBe(
       '2024-02-29T00:00:00.000Z',
@@ -142,13 +112,7 @@ describe('Informações técnicas e cadastrais', () => {
     ]) {
       expect(editarUsinaSchema.safeParse({ revision: 0, ...fields }).success).toBe(false);
     }
-    expect(
-      criarUsinaSchema.safeParse({
-        clientId: '11111111-1111-4111-8111-111111111111',
-        name: 'Usina',
-        installationType: 'HYBRID',
-      }).success,
-    ).toBe(true);
+    expect(criarUsinaSchema.safeParse({ ...completo, installationType: 'HYBRID' }).success).toBe(true);
     expect(editarUsinaSchema.safeParse({ revision: 0, status: 'ONLINE' }).success).toBe(false);
   });
   it.each(['criar', 'editar'] as const)('CLIENT não pode %s; OPERATOR conserva permissão', (method) => {

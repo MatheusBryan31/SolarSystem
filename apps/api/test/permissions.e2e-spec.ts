@@ -18,8 +18,11 @@ import { NOME_DO_COOKIE } from '../src/auth/sessao-cookie';
 import { ClientsController } from '../src/clients/clients.controller';
 import { AccountDeletionService } from '../src/accounts/account-deletion.service';
 import { ClientsService } from '../src/clients/clients.service';
+import { CepController } from '../src/cep/cep.controller';
+import { CepService } from '../src/cep/cep.service';
 import { configurarHttp } from '../src/config/http';
 import { IntegrationsController } from '../src/integrations/integrations.controller';
+import { DemoPlantsService } from '../src/integrations/demo-plants.service';
 import { IntegrationsService } from '../src/integrations/integrations.service';
 import { InvertersController } from '../src/inverters/inverters.controller';
 import { InvertersService } from '../src/inverters/inverters.service';
@@ -86,9 +89,30 @@ const routes: Rota[] = [
   { method: 'post', path: '/clients/:id/first-access', allowed: equipe, status: 202 },
   { method: 'delete', path: '/clients/:id', allowed: equipe, status: 204 },
   { method: 'get', path: '/plants', allowed: todos, status: 200 },
+  { method: 'get', path: '/plants/map', allowed: todos, status: 200 },
   { method: 'get', path: '/plants/:id', allowed: todos, status: 200 },
   { method: 'delete', path: '/plants/:id', allowed: equipe, status: 204 },
-  { method: 'post', path: '/plants', allowed: equipe, status: 201, body: { name: 'Teste', clientId: id } },
+  {
+    method: 'post',
+    path: '/plants',
+    allowed: equipe,
+    status: 201,
+    // Cadastro completo: os campos obrigatórios são validados antes de chegar ao serviço.
+    body: {
+      name: 'Teste',
+      capacityKwp: 10,
+      installationType: 'ROOFTOP',
+      postalCode: '39900-000',
+      street: 'Rua Solar',
+      city: 'Almenara',
+      state: 'MG',
+      latitude: -16.18,
+      longitude: -40.69,
+      clientId: id,
+    },
+  },
+  { method: 'post', path: '/plants/:id/demo', allowed: admin, status: 200, body: { revision: 0 } },
+  { method: 'get', path: '/cep/:cep', allowed: equipe, status: 200 },
   {
     method: 'patch',
     path: '/plants/:id',
@@ -194,6 +218,7 @@ const routes: Rota[] = [
   { method: 'patch', path: '/alerts/:id/ack', allowed: equipe, status: 200 },
   { method: 'get', path: '/providers', allowed: equipe, status: 200 },
   { method: 'get', path: '/integrations', allowed: equipe, status: 200 },
+  { method: 'delete', path: '/integrations/:id', allowed: admin, status: 204 },
   {
     method: 'post',
     path: '/integrations',
@@ -221,6 +246,7 @@ const routes: Rota[] = [
 
 const controllers = [
   AlertConfigurationController,
+  CepController,
   ReportsController,
   AppController,
   AlertsController,
@@ -233,6 +259,8 @@ const controllers = [
 ];
 const services = [
   AccountDeletionService,
+  CepService,
+  DemoPlantsService,
   AlertConfiguration,
   ReportsService,
   AppService,

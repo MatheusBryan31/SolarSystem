@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const { accessibility } = require('./quality.cjs');
+const { enderecoDoCep, preencherCadastro } = require('./cadastro.cjs');
 
 test('painel operacional: cadastros, inversores, alarmes, relatórios, permissões e reflow', async (t) => {
   const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
@@ -93,6 +94,7 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
         role,
         clientId: role === 'CLIENT' ? 'c1' : null,
       };
+    else if (p.startsWith('/api/cep/')) data = enderecoDoCep(p.split('/').pop());
     else if (p === '/api/clients' && method === 'GET') {
       if (failClients) {
         status = 503;
@@ -298,10 +300,9 @@ test('painel operacional: cadastros, inversores, alarmes, relatórios, permissõ
     name: 'Operador Renomeado',
   });
   await page.goto(origin + 'usinas/cadastro');
-  await page.getByLabel('Nome Usina', { exact: true }).fill('Usina Cadastrada');
-  await page.getByLabel('Cliente responsável', { exact: true }).selectOption('c1');
+  await preencherCadastro(page, { nome: 'Usina Cadastrada', cep: '69900-000' }); // Rio Branco/AC: a UF vem do CEP
   await page.getByLabel('Potência nominal (kW)', { exact: true }).fill('8');
-  await page.getByLabel('UF', { exact: false }).selectOption('AC');
+  assert.equal(await page.getByLabel('UF', { exact: false }).inputValue(), 'AC');
   await page.getByLabel('Observações técnicas').fill('Inspeção concluída');
   await page.getByRole('button', { name: 'Salvar usina' }).click();
   await page.waitForURL('**/usinas/p1');

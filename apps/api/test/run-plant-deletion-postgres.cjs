@@ -112,6 +112,8 @@ async function main() {
         'integration-deletion',
         'demo-plants',
         'plants-map',
+        'demo-coordinates',
+        'plants-cadastro',
         'plant-deletion',
       ],
       {

@@ -32,6 +32,10 @@ export interface UsinaLida {
   capacityKwp: number | null;
   city: string | null;
   state: string | null;
+  // Localização informada pela fonte, quando existe. Só preenche as coordenadas de uma usina
+  // NOVA na importação; nunca sobrescreve coordenadas já cadastradas.
+  latitude?: number | null;
+  longitude?: number | null;
   status: HealthStatus;
   currentPowerKw: number | null;
   todayEnergyKwh: number | null;

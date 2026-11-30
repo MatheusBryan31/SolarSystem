@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
+const { enderecoDoCep } = require('./cadastro.cjs');
 
 test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móvel', async (t) => {
   const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
@@ -52,6 +53,7 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
     if (pathname === '/api/auth/me')
       data = { id: 'admin', nome: 'Admin teste', email: 'admin@example.test', role: 'ADMIN' };
     else if (pathname === '/api/alerts') data = envelope([]);
+    else if (pathname.startsWith('/api/cep/')) data = enderecoDoCep(pathname.split('/').pop());
     else if (pathname === '/api/clients') data = envelope([{ id: 'c1', name: 'Cliente do catálogo' }]);
     else if (pathname === '/api/integrations') {
       integrationReads++;
@@ -123,9 +125,21 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
     await page.getByLabel('Latitude', { exact: true }).evaluate((el) => el.validity.rangeUnderflow),
     true,
   );
+  // Cada campo apontado junto de si: latitude fora do limite e os demais obrigatórios ainda vazios.
+  await page.locator('#erro-latitude').filter({ hasText: 'A latitude deve estar entre -90 e 90' }).waitFor();
+  await page.locator('#erro-postalCode').filter({ hasText: 'Informe o CEP' }).waitFor();
+  await page.locator('#erro-street').filter({ hasText: 'Informe o logradouro' }).waitFor();
+  await page
+    .locator('#erro-installationType')
+    .filter({ hasText: 'Selecione o tipo de instalação' })
+    .waitFor();
+  await page.getByLabel('Tipo de instalação').selectOption('ROOFTOP');
+  await page.getByLabel('CEP', { exact: true }).fill('39900000');
+  await page.getByText('CEP encontrado').waitFor();
+  await page.getByLabel('Logradouro', { exact: true }).fill('Rua Solar');
   await page.getByLabel('Latitude', { exact: true }).fill('-23');
   await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();
-  await page.getByRole('alert').filter({ hasText: 'Informe latitude e longitude juntas' }).waitFor();
+  await page.locator('#erro-longitude').filter({ hasText: 'Informe a longitude' }).waitFor();
   assert.equal(plants.length, 0);
   await page.getByLabel('Longitude', { exact: true }).fill('-46');
   await page.getByRole('button', { name: 'Salvar usina', exact: true }).click();

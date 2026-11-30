@@ -44,6 +44,11 @@ export class PlantCatalogService {
         origin: 'IMPORTED',
         clientId,
         ...metadata(next),
+        // A localização da fonte só preenche a usina NOVA (nunca altera uma já cadastrada) e
+        // só vale se vier o par completo, como exige o banco.
+        ...(next.latitude != null && next.longitude != null
+          ? { latitude: next.latitude, longitude: next.longitude }
+          : {}),
         ...sample.fields,
         integrationId,
         externalId: next.externalId,

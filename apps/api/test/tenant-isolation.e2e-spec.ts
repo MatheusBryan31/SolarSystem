@@ -28,6 +28,7 @@ import { PasswordMailer } from '../src/auth/password-mailer';
 import { PasswordService } from '../src/auth/password.service';
 import { ClientsService } from '../src/clients/clients.service';
 import { AccountDeletionService } from '../src/accounts/account-deletion.service';
+import { CepService } from '../src/cep/cep.service';
 
 const database = process.env.SOLARSYSTEM_PERMISSIONS_TEST_DATABASE_URL;
 const suite = database ? describe : describe.skip;
@@ -42,6 +43,31 @@ suite('Isolamento de clientes via HTTP e PostgreSQL', () => {
     habilitado: true,
     enviar: jest.fn<Promise<void>, [string, string]>(() => Promise.resolve()),
   };
+  // O CEP é simulado: nenhum teste acessa o serviço externo.
+  const cepFalso = {
+    consultar: jest.fn(() =>
+      Promise.resolve({
+        cep: '39900000',
+        logradouro: 'Rua Solar',
+        bairro: null,
+        cidade: 'Almenara',
+        uf: 'MG',
+      }),
+    ),
+  };
+  // Cadastro completo e válido, como o formulário exige.
+  const usinaCompleta = (name: string, extra: Record<string, unknown> = {}) => ({
+    name,
+    capacityKwp: 25,
+    installationType: 'ROOFTOP',
+    postalCode: '39900-000',
+    street: 'Rua Solar',
+    city: 'Almenara',
+    state: 'MG',
+    latitude: -16.18,
+    longitude: -40.69,
+    ...extra,
+  });
 
   beforeAll(async () => {
     const alvo = new URL(database!);
@@ -78,6 +104,8 @@ suite('Isolamento de clientes via HTTP e PostgreSQL', () => {
     })
       .overrideProvider(PasswordMailer)
       .useValue(mailer)
+      .overrideProvider(CepService)
+      .useValue(cepFalso)
       .overrideProvider(PrismaService)
       .useValue(prisma)
       .compile();
@@ -213,10 +241,18 @@ suite('Isolamento de clientes via HTTP e PostgreSQL', () => {
     await post('/auth/password/reset', '', { token, novaSenha }).expect(400);
     const login = await post('/auth/login', '', { email, senha: novaSenha }).expect(200);
     const cookie = login.get('Set-Cookie')![0].split(';')[0];
-    const own = await post('/plants', admin, { name: 'Primeira usina', clientId: cliente.id }).expect(201);
-    await post('/plants', admin, { name: 'Segunda usina', clientId: cliente.id }).expect(201);
+    const own = await post(
+      '/plants',
+      admin,
+      usinaCompleta('Primeira usina', { clientId: cliente.id }),
+    ).expect(201);
+    await post('/plants', admin, usinaCompleta('Segunda usina', { clientId: cliente.id })).expect(201);
     const other = await prisma.client.create({ data: { name: 'Outro titular' } });
-    const foreign = await post('/plants', admin, { name: 'Usina alheia', clientId: other.id }).expect(201);
+    const foreign = await post(
+      '/plants',
+      admin,
+      usinaCompleta('Usina alheia', { clientId: other.id }),
+    ).expect(201);
     const ownId = (own.body as { id: string }).id;
     const foreignId = (foreign.body as { id: string }).id;
     const get = (route: string) =>
@@ -232,9 +268,9 @@ suite('Isolamento de clientes via HTTP e PostgreSQL', () => {
     await post('/clients', cookie, { name: 'Indevido', email: `${randomUUID()}@example.test` }).expect(403);
     await post(`/clients/${other.id}/first-access`, cookie).expect(403);
     for (const body of [
-      { name: 'Sem cliente' },
-      { name: 'Cliente nulo', clientId: null },
-      { name: 'Inexistente', clientId: randomUUID() },
+      usinaCompleta('Sem cliente'),
+      usinaCompleta('Cliente nulo', { clientId: null }),
+      usinaCompleta('Inexistente', { clientId: randomUUID() }),
     ])
       await post('/plants', admin, body).expect(400);
     await request(app.getHttpServer())
@@ -608,7 +644,7 @@ suite('Isolamento de clientes via HTTP e PostgreSQL', () => {
       await started;
       const creation = app
         .get(PlantsService)
-        .criar({ name: 'Não pode ficar órfã', clientId: target.client.id }, actor.ator);
+        .criar(usinaCompleta('Não pode ficar órfã', { clientId: target.client.id }) as never, actor.ator);
       const created = creation.then(
         () => null,
         (error: unknown) => error,
@@ -1043,14 +1079,14 @@ suite('Isolamento de clientes via HTTP e PostgreSQL', () => {
       .post('/api/plants')
       .set('Cookie', admin)
       .set('X-CSRF-Protection', '1')
-      .send({ name: 'Usina auditada', clientId: responsavel.id })
+      .send(usinaCompleta('Usina auditada', { clientId: responsavel.id }))
       .expect(201);
     const { id } = criada.body as { id: string };
     await request(app.getHttpServer())
       .patch('/api/plants/' + id)
       .set('Cookie', admin)
       .set('X-CSRF-Protection', '1')
-      .send({ revision: 0, city: 'Recife' })
+      .send({ revision: 0, technicalNotes: 'Observação auditada' })
       .expect(200);
     expect(await prisma.plantAuditEvent.count({ where: { plantId: id } })).toBe(2);
     await excluir(id, admin).expect(204);

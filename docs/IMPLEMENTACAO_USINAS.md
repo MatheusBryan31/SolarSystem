@@ -144,6 +144,63 @@ Backup e evidências locais: `%LOCALAPPDATA%/SolarSystem/backups/plant-deletion-
 
 Não houve reset, db push, sobrescrita de .env, alteração de migrations antigas, commit, push, merge ou alteração na main. A autorização posterior permitiu a migration no banco principal; a implementação e os testes anteriores foram realizados sem alterá-lo.
 
+## Cadastro obrigatório, CEP verificado e coordenadas simuladas
+
+Sem migration: usa as colunas e restrições existentes (`plants_postal_code_check`, `plants_coordinates_check`).
+
+### Campos obrigatórios do cadastro (criação)
+
+Todos são validados no painel **e** na API (`criarUsinaSchema`), com a mensagem de cada campo em `erros: [{ campo, mensagem }]`.
+
+| Campo                    | Regra                                                                      |
+| ------------------------ | -------------------------------------------------------------------------- |
+| Nome da usina            | Texto, mínimo de 2 caracteres, sem só espaços                              |
+| Potência instalada (kWp) | Número finito, maior que zero                                              |
+| Tipo de instalação       | Um valor do sistema (GROUND, ROOFTOP, HYBRID, CARPORT, FLOATING, OTHER)    |
+| CEP                      | 8 dígitos, existente, nunca sequência artificial (00000-000, 11111-111...) |
+| Logradouro               | Texto, sem só espaços                                                      |
+| Cidade e UF              | Obrigatórias, UF brasileira, e coerentes com o CEP                         |
+| Latitude e longitude     | Números finitos, -90 a 90 e -180 a 180, nunca `0, 0`                       |
+| Cliente                  | Obrigatório e existente (regra anterior, mantida)                          |
+
+Opcionais, como antes: potência nominal, inclinação, início da operação, número, complemento e observações.
+
+### CEP: serviço, máscara e consistência
+
+- **Serviço:** ViaCEP (`https://viacep.com.br/ws/{cep}/json/`). Escolhido por distinguir com clareza "CEP não existe" (HTTP 200 com `erro`) de falha do serviço (rede, tempo limite, 4xx/5xx, resposta fora do formato). Quem consulta é a **API**, nunca o navegador.
+- **Rota:** `GET /api/cep/:cep` (ADMIN e OPERATOR, no máximo 30 consultas por minuto por usuário): 200 com `{ cep, logradouro, bairro, cidade, uf }`, 400 formato inválido, 404 inexistente, 503 não foi possível verificar.
+- **Consistência:** o serviço guarda resultados em memória (24 h para encontrados, 10 min para inexistentes, falhas nunca), compartilha consultas simultâneas do mesmo CEP, usa tempo limite de 3,5 s e confere que o CEP devolvido é o consultado. **Não verificado nunca vira "válido"**: com o serviço fora do ar a criação retorna 503 com a mensagem "Não foi possível verificar o CEP agora" (exceção `ServicoExternoIndisponivelException`, única cuja mensagem o filtro global de erros deixa passar).
+- **Na criação e na edição**, a API consulta o CEP **fora da transação do catálogo**, recusa cidade ou UF que contradigam o CEP (sem acento nem caixa), grava o CEP em 8 dígitos e a cidade com o nome oficial do serviço.
+- **Formulário:** máscara `00000-000` (só dígitos, hífen automático, limite de 8, apagar normalmente); consulta com os 8 dígitos; cancela a consulta anterior se o CEP muda; preenche cidade e UF (travadas, "Definida pelo CEP") e sugere o logradouro quando o serviço o informa, sem sobrescrever o que a pessoa digitou; mostra "Consultando CEP...", "CEP encontrado", "CEP não encontrado" ou "Tentar novamente"; foca o primeiro campo com erro; erros ficam junto de cada campo.
+
+### Edição e cadastros antigos incompletos
+
+`PATCH /plants/:id` aplica as mesmas regras **apenas aos campos enviados** e nunca aceita esvaziar um campo obrigatório. O CEP só é consultado se CEP, cidade ou UF mudam. Um CEP antigo, não alterado e que o serviço não reconhece não bloqueia a edição de outros dados.
+
+Estratégia de regularização, sem apagar nem inventar informação: a página da usina mostra "Cadastro incompleto: faltam ..." e a equipe preenche quando puder. Relatório somente leitura dos registros a regularizar:
+
+```sql
+SELECT id, name, concat_ws(', ',
+  CASE WHEN capacity_kwp IS NULL THEN 'potência' END, CASE WHEN installation_type IS NULL THEN 'tipo' END,
+  CASE WHEN postal_code IS NULL THEN 'CEP' END, CASE WHEN street IS NULL THEN 'logradouro' END,
+  CASE WHEN city IS NULL THEN 'cidade' END, CASE WHEN state IS NULL THEN 'UF' END,
+  CASE WHEN latitude IS NULL THEN 'coordenadas' END) AS falta
+FROM plants
+WHERE capacity_kwp IS NULL OR installation_type IS NULL OR postal_code IS NULL OR street IS NULL
+   OR city IS NULL OR state IS NULL OR latitude IS NULL
+ORDER BY name;
+```
+
+### Coordenadas simuladas das usinas DEMO (Vale do Jequitinhonha)
+
+- **Municípios** (todos da mesorregião "Jequitinhonha" do IBGE): Araçuaí (3103405), Almenara (3101706), Jequitinhonha (3135803), Itaobim (3133303), Medina (3141405), Capelinha (3112307), Minas Novas (3141801), Turmalina (3169703), Pedra Azul (3148707), Rubim (3156601) e Jacinto (3134707). O adaptador DEMO passa a gerar usinas só nessas cidades (antes havia uma cidade que não é município).
+- **Verificação geográfica:** cada ponto é sorteado **dentro do contorno oficial** do município (malhas do IBGE, em `demo-geo-dados.ts`, com fonte e data), com folga mínima de 1,5 km da divisa. Não há caixa retangular. Os testes confirmam que o centro conhecido de cada cidade cai dentro do respectivo contorno e que cidades vizinhas ao Vale (como Teófilo Otoni) ficam de fora.
+- **Estabilidade:** o sorteio é determinístico (a mesma semente e a mesma usina geram sempre o mesmo ponto) e a posição é gravada em `plants.latitude/longitude` na importação. Sincronizações e reinícios não a alteram. Dois pontos nunca coincidem.
+- **Quando se aplica:** só na **importação** de uma descoberta DEMO (`PlantCatalogService.apply`, usina nova). A localização viaja no snapshot (`latitude`/`longitude` opcionais). Vincular uma usina existente a uma descoberta **não** altera suas coordenadas, e a coleta nunca as sobrescreve. Usinas de cadastro manual, mesmo as que recebem leituras simuladas, nunca recebem coordenadas fictícias.
+- **Usinas DEMO já existentes sem coordenadas:** `npm run db:backfill-demo-coordinates -w apps/api` (ensaio por padrão; `-- --apply` grava). Elegíveis: origem IMPORTED, vínculo com integração DEMO e identidade `DEMO2-NNN`, sem latitude nem longitude, com cidade entre os municípios acima. O resto é listado como "ignorada". Grava com o lock do catálogo, sobe a `revision` e registra `DEMO_COORDINATES` na auditoria. **Faça backup antes de gravar num banco com dados.**
+
+Cobertura: `demo-geo.spec.ts`, `demo-localizacao.spec.ts`, `cep.service.spec.ts`, `plants-validacao.spec.ts`, `demo-coordinates.e2e-spec.ts` e `plants-cadastro.e2e-spec.ts` (PostgreSQL isolado, com o CEP simulado), `validacao-usina.test.cjs` e `cadastro-usina.test.cjs` (painel). A matriz de autorização (`permissions.e2e-spec.ts`) inclui `/cep/:cep`.
+
 ## Migration e implantação
 
 Arquivo: `apps/api/prisma/migrations/20261124010000_plant_catalog/migration.sql`.

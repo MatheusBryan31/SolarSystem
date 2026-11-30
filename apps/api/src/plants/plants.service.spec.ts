@@ -3,6 +3,7 @@ import { Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlantsService } from './plants.service';
 import { PlantCatalogService } from './plant-catalog.service';
+import type { CepService } from '../cep/cep.service';
 
 const partial = (value: Record<string, unknown>): unknown => expect.objectContaining(value);
 
@@ -23,7 +24,13 @@ describe('PlantsService: cadastro, edição e desvinculação', () => {
     client: { findUnique: jest.fn() },
     plantAuditEvent: { create: jest.fn() },
   };
-  const service = new PlantsService(db as unknown as PrismaService, new PlantCatalogService());
+  // O CEP é simulado: nenhum teste acessa o serviço externo.
+  const cep = { consultar: jest.fn() };
+  const service = new PlantsService(
+    db as unknown as PrismaService,
+    new PlantCatalogService(),
+    cep as unknown as CepService,
+  );
   const user = { id: 'admin', nome: 'Admin', email: 'admin@example.test', role: Role.ADMIN, clientId: null };
   const original = {
     id: 'plant',
@@ -40,6 +47,13 @@ describe('PlantsService: cadastro, edição e desvinculação', () => {
   };
   beforeEach(() => {
     jest.resetAllMocks();
+    cep.consultar.mockResolvedValue({
+      cep: '39900000',
+      logradouro: null,
+      bairro: null,
+      cidade: 'Almenara',
+      uf: 'MG',
+    });
     db.$transaction.mockImplementation((work: (tx: typeof db) => Promise<unknown>) => work(db));
     db.plant.findUnique.mockResolvedValue(original);
     db.plant.findFirst.mockResolvedValue(original);
@@ -107,9 +121,14 @@ describe('PlantsService: cadastro, edição e desvinculação', () => {
       {
         name: 'Usina nova',
         clientId: 'client',
+        capacityKwp: 25,
+        installationType: 'ROOFTOP',
+        postalCode: '39900000',
         street: 'Rua Solar',
-        latitude: 0,
-        longitude: 0,
+        city: 'Almenara',
+        state: 'MG',
+        latitude: -16.18,
+        longitude: -40.69,
         operationStartDate: '2024-02-29',
       },
       user,
@@ -119,9 +138,11 @@ describe('PlantsService: cadastro, edição e desvinculação', () => {
         data: partial({
           street: 'Rua Solar',
           operationStartDate: new Date('2024-02-29T00:00:00Z'),
-          latitude: 0,
-          longitude: 0,
-          manualOverrides: { name: 'Usina nova' },
+          latitude: -16.18,
+          longitude: -40.69,
+          postalCode: '39900000',
+          installationType: 'ROOFTOP',
+          manualOverrides: { name: 'Usina nova', capacityKwp: 25, city: 'Almenara', state: 'MG' },
         }),
       }),
     );
@@ -156,22 +177,21 @@ describe('PlantsService: cadastro, edição e desvinculação', () => {
     expect(data).not.toHaveProperty('clientId');
     expect(data).not.toHaveProperty('remoteMetadata');
   });
-  it('não permite deixar coordenada isolada; null explícito limpa detalhes sem criar overrides', async () => {
-    db.plant.findUnique.mockResolvedValue({ ...original, latitude: 10, longitude: 20 });
-    await expect(
-      service.editar('plant', { revision: 3, useRemote: [], latitude: null }, user),
-    ).rejects.toThrow(BadRequestException);
+  it('não permite deixar coordenada isolada; null explícito limpa campos opcionais sem criar overrides', async () => {
+    db.plant.findUnique.mockResolvedValue({ ...original, latitude: null, longitude: null });
+    await expect(service.editar('plant', { revision: 3, useRemote: [], latitude: 10 }, user)).rejects.toThrow(
+      BadRequestException,
+    );
     expect(db.plant.update).not.toHaveBeenCalled();
     await service.editar(
       'plant',
-      { revision: 3, useRemote: [], latitude: null, longitude: null, technicalNotes: null },
+      { revision: 3, useRemote: [], addressComplement: null, technicalNotes: null },
       user,
     );
     expect(db.plant.update).toHaveBeenCalledWith(
       partial({
         data: partial({
-          latitude: null,
-          longitude: null,
+          addressComplement: null,
           technicalNotes: null,
           manualOverrides: original.manualOverrides,
         }),

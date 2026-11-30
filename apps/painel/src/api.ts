@@ -15,6 +15,8 @@ export class ErroDaApi extends Error {
     public readonly status: number,
     mensagem: string,
     public readonly retryAfterSeconds?: number,
+    // Erros de validação por campo, quando a API os informa (formato { campo, mensagem }).
+    public readonly campos?: { campo: string; mensagem: string }[],
   ) {
     super(mensagem);
   }
@@ -32,7 +34,7 @@ export const quandoSessaoExpirar = (fn: () => void) => {
 
 export async function api<T>(
   caminho: string,
-  opcoes: { metodo?: string; corpo?: unknown; binario?: boolean } = {},
+  opcoes: { metodo?: string; corpo?: unknown; binario?: boolean; sinal?: AbortSignal } = {},
 ): Promise<T> {
   const versaoDaRequisicao = versaoDaSessao;
   const alteraSessao = [
@@ -50,7 +52,10 @@ export async function api<T>(
       ...(!['GET', 'HEAD', 'OPTIONS'].includes(metodo) && { 'X-CSRF-Protection': '1' }),
     },
     body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
-  }).catch(() => {
+    signal: opcoes.sinal,
+  }).catch((erro: unknown) => {
+    // Requisição cancelada de propósito (por exemplo, uma consulta de CEP já substituída): não é falha de rede.
+    if (erro instanceof DOMException && erro.name === 'AbortError') throw erro;
     throw new Error('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.');
   });
 
@@ -83,6 +88,12 @@ export async function api<T>(
       validacao ||
         (Array.isArray(mensagem) ? mensagem.join('; ') : (mensagem ?? 'Erro inesperado. Tente novamente.')),
       segundos && segundos <= 2_147_483 ? segundos : undefined,
+      Array.isArray(detalhes)
+        ? detalhes.filter(
+            (item): item is { campo: string; mensagem: string } =>
+              typeof item?.campo === 'string' && typeof item?.mensagem === 'string',
+          )
+        : undefined,
     );
   }
   return dados as T;

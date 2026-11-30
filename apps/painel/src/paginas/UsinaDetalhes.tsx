@@ -2,13 +2,37 @@ import { Carregamento, useOperacao } from '../componentes/Carregamento';
 import { useConfirmacao } from '../componentes/Confirmacao';
 import { Feedback, Estado, mensagem, rotulo, Titulo, UFS, useDados } from '../componentes/Dados';
 
-import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { api, listarTudo } from '../api';
+import { api, ErroDaApi, listarTudo } from '../api';
 import { useAuth } from '../auth';
 
 import type { Usina } from '../tipos';
 import { CadastroCliente } from '../componentes/CadastroCliente';
+import { useConsultaCep } from '../componentes/useConsultaCep';
+import {
+  CAMPOS_OBRIGATORIOS,
+  camposFaltantes,
+  cepSomenteDigitos,
+  mascararCep,
+  numeroDoCampo,
+  validarCampos,
+} from '../validacaoUsina';
+
+// Ordem do formulário: o primeiro campo com erro recebe o foco ao tentar salvar.
+const ORDEM_DOS_CAMPOS = [
+  'name',
+  'capacityKwp',
+  'installationType',
+  'postalCode',
+  'street',
+  'city',
+  'state',
+  'latitude',
+  'longitude',
+  'clientId',
+];
+const OBRIGATORIOS: readonly string[] = CAMPOS_OBRIGATORIOS;
 
 const fields = [
   ['name', 'Nome Usina', 'text'],
@@ -56,6 +80,60 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   const admin = usuario?.role === 'ADMIN';
   const { pedir, dialogo } = useConfirmacao();
   const alterado = Object.keys(values).some((key) => values[key] !== original[key]);
+  const [tocados, setTocados] = useState<Record<string, boolean>>({});
+  const [tentouEnviar, setTentouEnviar] = useState(false);
+  const [errosApi, setErrosApi] = useState<Record<string, string>>({});
+  // O CEP é consultado (pela API) quando muda; ao abrir um cadastro existente, o CEP salvo não é reconsultado.
+  const cepDigitos = cepSomenteDigitos(values.postalCode ?? '');
+  const { consulta, tentarDeNovo } = useConsultaCep(
+    values.postalCode ?? '',
+    staff && (nova || cepDigitos !== cepSomenteDigitos(original.postalCode ?? '')),
+  );
+  const cepVerificado = consulta.fase === 'ok' && consulta.cep === cepDigitos;
+  const erros = useMemo(
+    () => validarCampos({ valores: values, original, nova, cliente, consulta }),
+    [values, original, nova, cliente, consulta],
+  );
+  // Verdadeiro depois que a pessoa edita o logradouro nesta tela: a partir daí a sugestão do CEP não o sobrescreve.
+  const ruaEditadaPelaPessoa = useRef(false);
+  const [focoPendente, setFocoPendente] = useState<string | null>(null);
+  // Com o CEP verificado, cidade e UF vêm dele e o logradouro é sugerido (sem sobrescrever o que a pessoa digitou).
+  useEffect(() => {
+    if (consulta.fase !== 'ok' || !consulta.endereco) return;
+    const endereco = consulta.endereco;
+    const ruaAtual = (values.street ?? '').trim();
+    const sugerirRua = !!endereco.logradouro && (ruaAtual === '' || !ruaEditadaPelaPessoa.current);
+    if (sugerirRua) ruaEditadaPelaPessoa.current = false;
+    setValues((atual) => ({
+      ...atual,
+      city: endereco.cidade,
+      state: endereco.uf,
+      ...(sugerirRua ? { street: endereco.logradouro ?? '' } : {}),
+    }));
+  }, [consulta]);
+  const tocar = (key: string) => setTocados((atual) => ({ ...atual, [key]: true }));
+  const mostrar = (key: string) =>
+    tentouEnviar || tocados[key] ? (erros[key] ?? errosApi[key]) : errosApi[key];
+  function alterar(key: string, valor: string) {
+    if (key === 'street') ruaEditadaPelaPessoa.current = true;
+    setValues((atual) => ({ ...atual, [key]: valor }));
+    if (errosApi[key])
+      setErrosApi((atual) => {
+        const { [key]: _removido, ...resto } = atual;
+        return resto;
+      });
+  }
+  function focarPrimeiroErro(lista: Record<string, string>) {
+    const primeiro = ORDEM_DOS_CAMPOS.find((key) => lista[key]);
+    if (primeiro) setFocoPendente(primeiro);
+  }
+  // Durante o envio o formulário fica desabilitado; o foco vai para o campo com erro quando ele reabilita.
+  useEffect(() => {
+    if (!focoPendente || busy) return;
+    document.getElementById(`campo-${focoPendente}`)?.focus();
+    setFocoPendente(null);
+  }, [focoPendente, busy]);
+  const faltantes = !nova && staff ? camposFaltantes(result.data as unknown as Record<string, unknown>) : [];
   const limites: Record<string, InputHTMLAttributes<HTMLInputElement>> = {
     name: { minLength: 2, maxLength: 160 },
     city: { maxLength: 120 },
@@ -65,7 +143,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     latitude: { min: -90, max: 90 },
     longitude: { min: -180, max: 180 },
     operationStartDate: { min: '0001-01-01', max: new Date().toISOString().slice(0, 10) },
-    postalCode: { pattern: '[0-9]{5}-?[0-9]{3}' },
+    postalCode: { maxLength: 9 },
     street: { maxLength: 200 },
     addressNumber: { maxLength: 30 },
     addressComplement: { maxLength: 200 },
@@ -78,7 +156,9 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
           key,
           key === 'operationStartDate'
             ? String(record?.[key] ?? '').slice(0, 10)
-            : String(record?.[key] ?? ''),
+            : key === 'postalCode'
+              ? mascararCep(String(record?.[key] ?? ''))
+              : String(record?.[key] ?? ''),
         ]),
       );
       setValues(initial);
@@ -123,15 +203,17 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (busy || !staff) return;
-    if (!iniciar('Salvando usina...')) return;
+    setTentouEnviar(true);
     setErro('');
     setAviso('');
+    setErrosApi({});
+    if (Object.keys(erros).length) {
+      setErro('Corrija os campos destacados antes de salvar.');
+      focarPrimeiroErro(erros);
+      return;
+    }
+    if (!iniciar('Salvando usina...')) return;
     try {
-      if (nova && !cliente) throw new Error('Selecione um cliente responsável.');
-      if ((nova || values.name !== original.name) && (values.name ?? '').trim().length < 2)
-        throw new Error('Informe um nome com pelo menos 2 caracteres.');
-      if (!!values.latitude !== !!values.longitude)
-        throw new Error('Informe latitude e longitude juntas, ou remova ambas.');
       const body: Record<string, unknown> = nova ? {} : { revision: result.data!.revision };
       for (const [key, type] of [
         ...fields.map(([key, , type]) => [key, type]),
@@ -143,7 +225,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
         if (!nova && raw === original[key]) continue;
         const value = raw.trim();
         if (!nova || value !== '')
-          body[key] = value === '' ? null : type === 'number' ? Number(value) : value;
+          body[key] = value === '' ? null : type === 'number' ? numeroDoCampo(value) : value;
       }
       if (nova) body.clientId = cliente;
       if (!nova && Object.keys(body).length === 1) throw new Error('Nenhuma informação alterada.');
@@ -155,26 +237,90 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
       if (nova) navigate(`/usinas/${saved.id}`, { replace: true, state: { usinaCriada: true } });
       else result.reload();
     } catch (error) {
-      setErro(mensagem(error));
+      if (error instanceof ErroDaApi && error.campos?.length) {
+        // A API apontou campos específicos: mostra cada mensagem junto do campo.
+        const porCampo: Record<string, string> = {};
+        for (const item of error.campos) porCampo[item.campo] ??= item.mensagem;
+        setErrosApi(porCampo);
+        setErro('Corrija os campos destacados antes de salvar.');
+        focarPrimeiroErro(porCampo);
+      } else setErro(mensagem(error));
     } finally {
       finalizar();
     }
   }
   function campo([key, label, type]: (typeof fields)[number]) {
+    const obrigatorio = nova && OBRIGATORIOS.includes(key);
+    const erroDoCampo = mostrar(key);
+    const ehCep = key === 'postalCode';
+    const travado = key === 'city' && cepVerificado;
+    const descricao = [erroDoCampo ? `erro-${key}` : '', ehCep ? 'cep-status' : ''].filter(Boolean).join(' ');
     return (
-      <label key={key}>
-        {label}
-        <input
-          type={type}
-          step={type === 'number' ? 'any' : undefined}
-          {...(nova || values[key] !== original[key] ? limites[key] : {})}
-          required={key === 'name'}
-          placeholder={key === 'postalCode' ? '00000-000' : undefined}
-          inputMode={key === 'postalCode' ? 'numeric' : undefined}
-          value={values[key] ?? ''}
-          onChange={(e) => setValues({ ...values, [key]: e.target.value })}
-        />
-      </label>
+      <div key={key} className="campo">
+        <label className={obrigatorio ? 'obrigatorio' : undefined}>
+          {label}
+          <input
+            id={`campo-${key}`}
+            type={type}
+            step={type === 'number' ? 'any' : undefined}
+            {...(nova || values[key] !== original[key] ? limites[key] : {})}
+            required={obrigatorio}
+            aria-invalid={erroDoCampo ? true : undefined}
+            aria-describedby={descricao || undefined}
+            placeholder={ehCep ? '00000-000' : undefined}
+            inputMode={ehCep ? 'numeric' : undefined}
+            autoComplete={ehCep ? 'postal-code' : undefined}
+            readOnly={travado}
+            value={values[key] ?? ''}
+            onBlur={() => tocar(key)}
+            onChange={(e) => alterar(key, ehCep ? mascararCep(e.target.value) : e.target.value)}
+          />
+        </label>
+        {ehCep && textoDoCep()}
+        {travado && <small className="sutil">Definida pelo CEP</small>}
+        {erroDoCampo && (
+          <small id={`erro-${key}`} className="erro-campo" role="alert">
+            {erroDoCampo}
+          </small>
+        )}
+      </div>
+    );
+  }
+  // Situação da consulta do CEP, logo abaixo do campo (região "status": lida por leitores de tela).
+  function textoDoCep() {
+    const base = { id: 'cep-status', role: 'status', 'aria-live': 'polite' } as const;
+    if (consulta.cep !== cepDigitos || consulta.fase === 'ocioso')
+      return <p {...base} className="cep-status" />;
+    if (consulta.fase === 'consultando')
+      return (
+        <p {...base} className="cep-status">
+          Consultando CEP...
+        </p>
+      );
+    if (consulta.fase === 'ok' && consulta.endereco) {
+      const { logradouro, cidade, uf } = consulta.endereco;
+      return (
+        <p {...base} className="cep-status ok-cep">
+          CEP encontrado: {logradouro ? `${logradouro} · ` : ''}
+          {cidade}/{uf}
+          {!logradouro && ' — informe o logradouro'}
+        </p>
+      );
+    }
+    return (
+      <p {...base} className="cep-status erro-campo">
+        {consulta.fase === 'inexistente'
+          ? 'CEP não encontrado. Confira o número digitado.'
+          : (consulta.mensagem ?? 'Não foi possível verificar o CEP agora.')}
+        {consulta.fase === 'indisponivel' && (
+          <>
+            {' '}
+            <button type="button" className="link-botao" onClick={tentarDeNovo}>
+              Tentar novamente
+            </button>
+          </>
+        )}
+      </p>
     );
   }
   async function vincularCliente() {
@@ -226,9 +372,19 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
             <p className="aviso-simulacao">Fonte DEMO: leituras simuladas.</p>
           )}
           {staff && (
-            <p className="sutil ajuda-form">O nome da usina é obrigatório. Os demais campos são opcionais.</p>
+            <p className="sutil ajuda-form">
+              {nova
+                ? 'Os campos marcados com * são obrigatórios. Informe o CEP para preencher o endereço.'
+                : 'Altere somente o que for necessário. Ao mudar um campo obrigatório, ele não pode ficar vazio.'}
+            </p>
           )}
-          <form className="form-usina" onSubmit={salvar} aria-busy={busy}>
+          {faltantes.length > 0 && (
+            <p className="aviso-cadastro" role="note">
+              Cadastro incompleto: faltam {faltantes.join(', ')}. Preencha para regularizar; nenhum dado
+              existente foi alterado.
+            </p>
+          )}
+          <form className="form-usina" onSubmit={salvar} aria-busy={busy} noValidate>
             <fieldset className="form-secao" disabled={!staff || busy}>
               <legend>Identificação e operação</legend>
               {fields
@@ -242,27 +398,39 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                   ].includes(key),
                 )
                 .map(campo)}
-              <label>
-                Tipo de instalação
-                <select
-                  value={values.installationType ?? ''}
-                  onChange={(e) => setValues({ ...values, installationType: e.target.value })}
-                >
-                  <option value="">Não informado</option>
-                  {[
-                    ['GROUND', 'Solo'],
-                    ['ROOFTOP', 'Telhado'],
-                    ['HYBRID', 'Híbrida'],
-                    ['CARPORT', 'Carport'],
-                    ['FLOATING', 'Flutuante'],
-                    ['OTHER', 'Outro'],
-                  ].map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="campo">
+                <label className={nova ? 'obrigatorio' : undefined}>
+                  Tipo de instalação
+                  <select
+                    id="campo-installationType"
+                    required={nova}
+                    aria-invalid={mostrar('installationType') ? true : undefined}
+                    aria-describedby={mostrar('installationType') ? 'erro-installationType' : undefined}
+                    value={values.installationType ?? ''}
+                    onBlur={() => tocar('installationType')}
+                    onChange={(e) => alterar('installationType', e.target.value)}
+                  >
+                    <option value="">{nova ? 'Selecione' : 'Não informado'}</option>
+                    {[
+                      ['GROUND', 'Solo'],
+                      ['ROOFTOP', 'Telhado'],
+                      ['HYBRID', 'Híbrida'],
+                      ['CARPORT', 'Carport'],
+                      ['FLOATING', 'Flutuante'],
+                      ['OTHER', 'Outro'],
+                    ].map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {mostrar('installationType') && (
+                  <small id="erro-installationType" className="erro-campo" role="alert">
+                    {mostrar('installationType')}
+                  </small>
+                )}
+              </div>
             </fieldset>
             <fieldset className="form-secao" disabled={!staff || busy}>
               <legend>Endereço</legend>
@@ -271,19 +439,33 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                   ['postalCode', 'street', 'addressNumber', 'addressComplement', 'city'].includes(key),
                 )
                 .map(campo)}
-              <label>
-                UF
-                <select
-                  value={values.state ?? ''}
-                  onChange={(e) => setValues({ ...values, state: e.target.value })}
-                >
-                  <option value="">Não informado</option>
-                  {values.state && !UFS.includes(values.state) && <option>{values.state}</option>}
-                  {UFS.map((uf) => (
-                    <option key={uf}>{uf}</option>
-                  ))}
-                </select>
-              </label>
+              <div className="campo">
+                <label className={nova ? 'obrigatorio' : undefined}>
+                  UF
+                  <select
+                    id="campo-state"
+                    required={nova}
+                    disabled={cepVerificado}
+                    aria-invalid={mostrar('state') ? true : undefined}
+                    aria-describedby={mostrar('state') ? 'erro-state' : undefined}
+                    value={values.state ?? ''}
+                    onBlur={() => tocar('state')}
+                    onChange={(e) => alterar('state', e.target.value)}
+                  >
+                    <option value="">{nova ? 'Selecione' : 'Não informado'}</option>
+                    {values.state && !UFS.includes(values.state) && <option>{values.state}</option>}
+                    {UFS.map((uf) => (
+                      <option key={uf}>{uf}</option>
+                    ))}
+                  </select>
+                </label>
+                {cepVerificado && <small className="sutil">Definida pelo CEP</small>}
+                {mostrar('state') && (
+                  <small id="erro-state" className="erro-campo" role="alert">
+                    {mostrar('state')}
+                  </small>
+                )}
+              </div>
             </fieldset>
             <fieldset className="form-secao" disabled={!staff || busy}>
               <legend>Coordenadas</legend>
@@ -316,10 +498,14 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                 <label>
                   Cliente
                   <select
+                    id="campo-clientId"
                     aria-label="Cliente responsável"
                     required
+                    aria-invalid={mostrar('clientId') ? true : undefined}
+                    aria-describedby={mostrar('clientId') ? 'erro-clientId' : undefined}
                     disabled={busy}
                     value={cliente}
+                    onBlur={() => tocar('clientId')}
                     onChange={(e) => setCliente(e.target.value)}
                   >
                     <option value="">Selecione um cliente responsável</option>
@@ -340,6 +526,11 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                       ))}
                   </select>
                 </label>
+                {mostrar('clientId') && (
+                  <small id="erro-clientId" className="erro-campo" role="alert">
+                    {mostrar('clientId')}
+                  </small>
+                )}
                 <button type="button" disabled={busy} onClick={() => setMostrarNovoCliente(true)}>
                   Cadastrar novo cliente
                 </button>
