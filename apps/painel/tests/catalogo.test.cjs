@@ -201,7 +201,7 @@ test('React: cria manual, revisa descoberta, vincula sem duplicar e reflow móve
   await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await page.getByText('Cadastro salvo.', { exact: true }).waitFor();
   await page
-    .getByRole('listitem')
+    .getByRole('row')
     .filter({ hasText: 'Minha usina' })
     .getByText(/Recife/)
     .waitFor();

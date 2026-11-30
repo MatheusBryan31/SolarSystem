@@ -2,16 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import type { Alerta, Pagina, Perfil } from '../tipos';
-import { Icone } from './Icone';
+import type { Alerta, Pagina } from '../tipos';
+import { Icone, type NomeIcone } from './Icone';
 import { Logo } from './Logo';
 import { Carregamento, useOperacao } from './Carregamento';
+import { MenuPerfil } from './MenuPerfil';
 
-const nomeDoPerfil: Record<Perfil, string> = {
-  ADMIN: 'Administrador',
-  OPERATOR: 'Operador',
-  CLIENT: 'Cliente',
-};
+// Preferência do menu lateral (só visual): recolhido ou expandido.
+const CHAVE_MENU = 'solarsystem.menu-recolhido';
+function lerMenuRecolhido(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_MENU) === '1';
+  } catch {
+    return false;
+  }
+}
+
+interface Dica {
+  texto: string;
+  topo: number;
+  esquerda: number;
+}
 
 // A "moldura" das telas internas: menu à esquerda, topo, e o <Outlet/> (onde entra a tela da vez)
 export function Layout() {
@@ -20,6 +31,8 @@ export function Layout() {
   const { ocupado: saindo, iniciar, finalizar } = useOperacao();
   const [erroAoSair, setErroAoSair] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [recolhido, setRecolhido] = useState(lerMenuRecolhido);
+  const [dica, setDica] = useState<Dica | null>(null);
   const local = useLocation();
   const main = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -29,6 +42,26 @@ export function Layout() {
     document.title = `${titulo} | SolarSystem`;
     main.current?.focus({ preventScroll: true });
   }, [local.pathname]);
+
+  function alternarMenu() {
+    const novo = !recolhido;
+    setRecolhido(novo);
+    setDica(null);
+    try {
+      localStorage.setItem(CHAVE_MENU, novo ? '1' : '0');
+    } catch {
+      // sem armazenamento: vale só nesta visita
+    }
+    // Mapas e gráficos medem o próprio contêiner: avisa que a largura mudou (após a transição).
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 260);
+  }
+
+  // Dica (tooltip) dos itens com o menu recolhido. Fica fora do menu para não ser cortada pela rolagem.
+  function mostrarDica(e: { currentTarget: HTMLElement }, texto: string) {
+    if (!recolhido) return;
+    const caixa = e.currentTarget.getBoundingClientRect();
+    setDica({ texto, topo: caixa.top + caixa.height / 2, esquerda: caixa.right + 10 });
+  }
 
   async function encerrarSessao() {
     if (!iniciar('Encerrando sessão...')) return;
@@ -54,16 +87,47 @@ export function Layout() {
   }, []);
 
   if (!usuario) return null;
-  const inicial = usuario.nome.charAt(0).toUpperCase();
+
+  const itens: { para: string; rotulo: string; icone: NomeIcone; exato?: boolean }[] = [
+    { para: '/', rotulo: 'Visão geral', icone: 'painel', exato: true },
+    { para: '/usinas', rotulo: 'Usinas', icone: 'usina', exato: true },
+    ...(usuario.role !== 'CLIENT'
+      ? [{ para: '/usinas/cadastro', rotulo: 'Cadastro', icone: 'mais' as const }]
+      : []),
+    { para: '/inversores', rotulo: 'Inversores', icone: 'raio' },
+    { para: '/clientes', rotulo: 'Clientes', icone: 'usuario' },
+    ...(usuario.role === 'ADMIN'
+      ? [{ para: '/usuarios', rotulo: 'Usuários', icone: 'cadeado' as const }]
+      : []),
+    { para: '/alarmes', rotulo: 'Alarmes', icone: 'alerta' },
+    { para: '/relatorios', rotulo: 'Relatórios', icone: 'grafico' },
+    { para: '/configuracoes', rotulo: 'Configurações', icone: 'plug' },
+  ];
 
   return (
     <>
-      <div className="app" inert={saindo}>
+      <div className={`app${recolhido ? ' menu-recolhido' : ''}`} inert={saindo}>
         <a className="pular-conteudo" href="#conteudo-principal">
           Pular para o conteúdo
         </a>
         <aside className="menu">
-          <Logo />
+          <div className="menu-cabeca">
+            <Logo compacto={recolhido} />
+            <button
+              type="button"
+              className="menu-recolher"
+              aria-expanded={!recolhido}
+              aria-controls="navegacao-principal"
+              aria-label={recolhido ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+              onClick={alternarMenu}
+              onMouseEnter={(e) => mostrarDica(e, 'Expandir menu')}
+              onMouseLeave={() => setDica(null)}
+              onFocus={(e) => mostrarDica(e, 'Expandir menu')}
+              onBlur={() => setDica(null)}
+            >
+              <Icone nome={recolhido ? 'chevronDir' : 'chevronEsq'} tamanho={18} />
+            </button>
+          </div>
           <button
             ref={toggle}
             className="menu-toggle"
@@ -85,48 +149,25 @@ export function Layout() {
               }
             }}
           >
-            <NavLink to="/" end>
-              <Icone nome="painel" /> Visão geral
-            </NavLink>
-            <NavLink to="/usinas" end>
-              <Icone nome="usina" /> Usinas
-            </NavLink>
-            {usuario.role !== 'CLIENT' && (
-              <NavLink to="/usinas/cadastro">
-                <Icone nome="usina" /> Cadastro
+            {itens.map((item) => (
+              <NavLink
+                key={item.para}
+                to={item.para}
+                end={item.exato}
+                onMouseEnter={(e) => mostrarDica(e, item.rotulo)}
+                onMouseLeave={() => setDica(null)}
+                onFocus={(e) => mostrarDica(e, item.rotulo)}
+                onBlur={() => setDica(null)}
+              >
+                <Icone nome={item.icone} /> <span className="menu-rotulo">{item.rotulo}</span>
               </NavLink>
-            )}
-            <NavLink to="/inversores">
-              <Icone nome="raio" /> Inversores
-            </NavLink>
-            <NavLink to="/clientes">
-              <Icone nome="usina" /> Clientes
-            </NavLink>
-            {usuario.role === 'ADMIN' && (
-              <NavLink to="/usuarios">
-                <Icone nome="cadeado" /> Usuários
-              </NavLink>
-            )}
-            <NavLink to="/alarmes">
-              <Icone nome="alerta" /> Alarmes
-            </NavLink>
-            <NavLink to="/relatorios">
-              <Icone nome="grafico" /> Relatórios
-            </NavLink>
-            <NavLink to="/configuracoes">
-              <Icone nome="cadeado" /> Configurações
-            </NavLink>
-            <NavLink to="/alterar-senha">
-              <Icone nome="cadeado" /> Alterar senha
-            </NavLink>
+            ))}
           </nav>
-          <div className="menu-usuario">
-            <span className="avatar">{inicial}</span>
-            <div>
-              <strong>{usuario.nome}</strong>
-              <small>{nomeDoPerfil[usuario.role]}</small>
+          {dica && (
+            <div className="dica-menu" role="tooltip" style={{ top: dica.topo, left: dica.esquerda }}>
+              {dica.texto}
             </div>
-          </div>
+          )}
         </aside>
 
         <div className="conteudo">
@@ -148,10 +189,7 @@ export function Layout() {
                 <Icone nome="sino" />
                 {(alertasAtivos ?? 0) > 0 && <b>{alertasAtivos}</b>}
               </NavLink>
-              <span className="avatar pequeno">{inicial}</span>
-              <button className="botao-sair" type="button" disabled={saindo} onClick={encerrarSessao}>
-                <Icone nome="sair" tamanho={18} /> {saindo ? 'Saindo...' : 'Sair'}
-              </button>
+              <MenuPerfil usuario={usuario} saindo={saindo} aoSair={encerrarSessao} />
             </div>
           </header>
           <main className="pagina" id="conteudo-principal" tabIndex={-1} ref={main}>

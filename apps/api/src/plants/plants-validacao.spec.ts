@@ -87,13 +87,18 @@ describe('Cadastro de usina: campos obrigatórios (criação)', () => {
     it('aceita decimais positivos', () => expect(criar({ ...valido, capacityKwp: 0.5 })).toEqual([]));
   });
 
-  it('tipo de instalação precisa ser um valor do sistema', () => {
+  it('tipo de instalação: só Telhado e Solo em novos cadastros', () => {
     for (const installationType of ['', 'XYZ', 'telhado', 7])
       expect(criar({ ...valido, installationType }).some((e) => e.startsWith('installationType:'))).toBe(
         true,
       );
-    for (const installationType of ['GROUND', 'ROOFTOP', 'HYBRID', 'CARPORT', 'FLOATING', 'OTHER'])
+    for (const installationType of ['ROOFTOP', 'GROUND'])
       expect(criar({ ...valido, installationType })).toEqual([]);
+    // Descontinuados (Híbrida, Carport, Flutuante, Outro) não podem mais ser usados na criação.
+    for (const installationType of ['HYBRID', 'CARPORT', 'FLOATING', 'OTHER'])
+      expect(criar({ ...valido, installationType })).toContain(
+        'installationType: Tipo de instalação inválido. Escolha Telhado ou Solo.',
+      );
   });
 
   describe('CEP', () => {
@@ -239,6 +244,12 @@ describe('Edição de usina: só valida o que for enviado e nunca esvazia um cam
     ['longitude', -200],
   ])('%s = %p é recusado', (campo, valor) => {
     expect(editar({ [campo]: valor }).some((e) => e.startsWith(`${campo}:`))).toBe(true);
+  });
+
+  it('o esquema de edição reconhece todos os valores do enum (a regra dos descontinuados é do serviço)', () => {
+    for (const installationType of ['ROOFTOP', 'GROUND', 'HYBRID', 'CARPORT', 'FLOATING', 'OTHER'])
+      expect(editar({ installationType })).toEqual([]);
+    expect(editar({ installationType: 'XYZ' }).some((e) => e.startsWith('installationType:'))).toBe(true);
   });
 
   it('aceita alterar os campos obrigatórios para valores válidos, normalizando', () => {

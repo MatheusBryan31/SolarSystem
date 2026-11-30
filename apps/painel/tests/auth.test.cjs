@@ -127,7 +127,15 @@ test('painel recupera sessão, reautentica na rota anterior e confirma logout', 
   await page.getByRole('alert').filter({ hasText: 'E-mail ou senha incorretos' }).waitFor();
   await entrar('correta');
   await page.waitForURL(new URL(protegido, origem).href);
-  const sair = page.getByRole('button', { name: 'Sair', exact: true });
+  // "Sair" fica no menu do usuário (avatar): `waitFor` espera a tela autenticada e `click` abre o menu e sai.
+  const menuUsuario = page.getByRole('button', { name: /^Menu do usuário/ });
+  const sair = {
+    waitFor: () => menuUsuario.waitFor(),
+    click: async () => {
+      if ((await menuUsuario.getAttribute('aria-expanded')) !== 'true') await menuUsuario.click();
+      await page.getByRole('button', { name: 'Sair', exact: true }).click();
+    },
+  };
   await sair.waitFor();
   await page.reload();
   await sair.waitFor();
@@ -190,6 +198,7 @@ test('painel recupera sessão, reautentica na rota anterior e confirma logout', 
   await page.getByRole('status').filter({ hasText: 'Senha atualizada' }).waitFor();
   await page.getByRole('link', { name: 'Ir para o login' }).click();
   await entrar('correta');
+  await page.getByRole('button', { name: /^Menu do usuário/ }).click();
   await page.getByRole('link', { name: 'Alterar senha' }).click();
   await page.getByLabel('Senha atual').fill('correta');
   await page.getByLabel('Nova senha', { exact: true }).fill('NovaSenha456');

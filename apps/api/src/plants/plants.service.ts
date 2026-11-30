@@ -21,7 +21,12 @@ import type {
 import { catalogTransaction } from './catalog-transaction';
 import { includePlant, monitoringOf, plantDto } from './plant-dto';
 import { PlantCatalogService } from './plant-catalog.service';
-import { checkCoordinates, detailsForDatabase, splitPlantFields } from './plant-details';
+import {
+  TIPOS_DE_INSTALACAO_DESCONTINUADOS,
+  checkCoordinates,
+  detailsForDatabase,
+  splitPlantFields,
+} from './plant-details';
 import {
   json,
   metadata,
@@ -59,10 +64,15 @@ export class PlantsService {
     );
   }
 
-  async listar({ busca, status, pagina, porPagina }: ListarUsinasDto, usuario: UsuarioAutenticado) {
+  async listar({ busca, status, clientId, pagina, porPagina }: ListarUsinasDto, usuario: UsuarioAutenticado) {
     const cliente = usuario.role === Role.CLIENT;
     if (cliente && !usuario.clientId) return { itens: [], total: 0, pagina, porPagina };
-    const where: Prisma.PlantWhereInput = cliente ? { clientId: usuario.clientId } : {};
+    // CLIENT enxerga só o próprio cadastro: o filtro por cliente é ignorado para ele (nunca amplia o escopo).
+    const where: Prisma.PlantWhereInput = cliente
+      ? { clientId: usuario.clientId }
+      : clientId
+        ? { clientId }
+        : {};
     if (status) {
       const fresh: Prisma.PlantWhereInput = {
         integration: { enabled: true, archivedAt: null },
@@ -346,6 +356,13 @@ export class PlantsService {
       if (!plant) throw new NotFoundException('Usina não encontrada');
       if (plant.revision !== input.revision)
         throw new ConflictException('Usina alterada. Recarregue antes de salvar.');
+      // Tipos descontinuados só continuam valendo nos registros antigos: não podem ser escolhidos agora.
+      if (
+        input.installationType !== undefined &&
+        (TIPOS_DE_INSTALACAO_DESCONTINUADOS as readonly string[]).includes(input.installationType) &&
+        input.installationType !== plant.installationType
+      )
+        throw erroDeCampo('installationType', 'Tipo de instalação descontinuado. Escolha Telhado ou Solo.');
       const { revision, useRemote, ...fields } = input;
       const { metadata: changes, details } = splitPlantFields(fields);
       checkCoordinates({ ...plant, ...details });

@@ -112,7 +112,8 @@ describe('Informações técnicas e cadastrais', () => {
     ]) {
       expect(editarUsinaSchema.safeParse({ revision: 0, ...fields }).success).toBe(false);
     }
-    expect(criarUsinaSchema.safeParse({ ...completo, installationType: 'HYBRID' }).success).toBe(true);
+    expect(criarUsinaSchema.safeParse({ ...completo, installationType: 'GROUND' }).success).toBe(true);
+    expect(criarUsinaSchema.safeParse({ ...completo, installationType: 'HYBRID' }).success).toBe(false);
     expect(editarUsinaSchema.safeParse({ revision: 0, status: 'ONLINE' }).success).toBe(false);
   });
   it.each(['criar', 'editar'] as const)('CLIENT não pode %s; OPERATOR conserva permissão', (method) => {

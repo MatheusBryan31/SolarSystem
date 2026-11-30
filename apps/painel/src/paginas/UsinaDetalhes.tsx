@@ -16,6 +16,8 @@ import {
   cepSomenteDigitos,
   mascararCep,
   numeroDoCampo,
+  TIPOS_DE_INSTALACAO,
+  TIPOS_DESCONTINUADOS,
   validarCampos,
 } from '../validacaoUsina';
 
@@ -256,7 +258,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
     const travado = key === 'city' && cepVerificado;
     const descricao = [erroDoCampo ? `erro-${key}` : '', ehCep ? 'cep-status' : ''].filter(Boolean).join(' ');
     return (
-      <div key={key} className="campo">
+      <div key={key} className="campo-form">
         <label className={obrigatorio ? 'obrigatorio' : undefined}>
           {label}
           <input
@@ -398,7 +400,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                   ].includes(key),
                 )
                 .map(campo)}
-              <div className="campo">
+              <div className="campo-form">
                 <label className={nova ? 'obrigatorio' : undefined}>
                   Tipo de instalação
                   <select
@@ -411,18 +413,17 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                     onChange={(e) => alterar('installationType', e.target.value)}
                   >
                     <option value="">{nova ? 'Selecione' : 'Não informado'}</option>
-                    {[
-                      ['GROUND', 'Solo'],
-                      ['ROOFTOP', 'Telhado'],
-                      ['HYBRID', 'Híbrida'],
-                      ['CARPORT', 'Carport'],
-                      ['FLOATING', 'Flutuante'],
-                      ['OTHER', 'Outro'],
-                    ].map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
+                    {TIPOS_DE_INSTALACAO.map(({ valor, rotulo }) => (
+                      <option key={valor} value={valor}>
+                        {rotulo}
                       </option>
                     ))}
+                    {/* Registro antigo com tipo descontinuado: continua visível, mas não pode ser escolhido de novo. */}
+                    {values.installationType && values.installationType in TIPOS_DESCONTINUADOS && (
+                      <option value={values.installationType}>
+                        {TIPOS_DESCONTINUADOS[values.installationType]} (descontinuado)
+                      </option>
+                    )}
                   </select>
                 </label>
                 {mostrar('installationType') && (
@@ -439,7 +440,7 @@ export function UsinaDetalhes({ nova = false }: { nova?: boolean }) {
                   ['postalCode', 'street', 'addressNumber', 'addressComplement', 'city'].includes(key),
                 )
                 .map(campo)}
-              <div className="campo">
+              <div className="campo-form">
                 <label className={nova ? 'obrigatorio' : undefined}>
                   UF
                   <select

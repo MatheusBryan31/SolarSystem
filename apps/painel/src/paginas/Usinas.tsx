@@ -8,6 +8,8 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { api, listarTudo } from '../api';
 import { useAuth } from '../auth';
 import type { Descoberta, Integracao, Pagina, Usina } from '../tipos';
+import { statusDaUsina } from '../componentes/statusUsina';
+import * as fmt from '../formatos';
 
 const campos = ['name', 'city', 'state', 'capacityKwp'] as const;
 type Campo = (typeof campos)[number];
@@ -47,6 +49,7 @@ export function Usinas() {
   const [pagina, setPagina] = useState(1),
     [busca, setBusca] = useState(''),
     [status, setStatus] = useState(''),
+    [filtroCliente, setFiltroCliente] = useState(''),
     [total, setTotal] = useState(0),
     [loading, setLoading] = useState(true);
   const generation = useRef(0);
@@ -92,7 +95,7 @@ export function Usinas() {
     setLoading(true);
     try {
       const plants = await api<Pagina<Usina>>(
-        `/plants?pagina=${pagina}&porPagina=20&busca=${encodeURIComponent(busca)}${status ? `&status=${status}` : ''}`,
+        `/plants?pagina=${pagina}&porPagina=20&busca=${encodeURIComponent(busca)}${status ? `&status=${status}` : ''}${staff && filtroCliente ? `&clientId=${filtroCliente}` : ''}`,
       );
       if (current !== generation.current) return;
       setUsinas(plants.itens);
@@ -109,7 +112,7 @@ export function Usinas() {
     return () => {
       generation.current++;
     };
-  }, [usuario?.id, pagina, busca, status]);
+  }, [usuario?.id, pagina, busca, status, filtroCliente]);
   useEffect(() => {
     let active = true;
     setDescobertas([]);
@@ -347,12 +350,21 @@ export function Usinas() {
           </form>
         </PainelEdicao>
       )}
-      <section className="cartao">
-        <h2>Cadastros ({total})</h2>
-        <div className="filtros">
-          <label>
+      <section className="cartao lista-usinas">
+        <header className="lista-cabeca">
+          <h2>Cadastros ({total})</h2>
+        </header>
+        <form
+          className="lista-filtros"
+          role="search"
+          aria-label="Filtrar usinas"
+          onSubmit={(e) => e.preventDefault()}
+        >
+          <label className="lista-busca">
             Buscar usina
             <input
+              type="search"
+              placeholder="Nome ou cidade"
               value={busca}
               onChange={(e) => {
                 setBusca(e.target.value);
@@ -377,106 +389,175 @@ export function Usinas() {
               ))}
             </select>
           </label>
-          {(busca || status) && (
+          {staff && (
+            <label>
+              Cliente
+              <select
+                value={filtroCliente}
+                onChange={(e) => {
+                  setFiltroCliente(e.target.value);
+                  setPagina(1);
+                }}
+              >
+                <option value="">Todos os clientes</option>
+                {clientes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(busca || status || filtroCliente) && (
             <button
               type="button"
+              className="lista-limpar"
               onClick={() => {
                 setBusca('');
                 setStatus('');
+                setFiltroCliente('');
                 setPagina(1);
               }}
             >
               Limpar filtros
             </button>
           )}
-        </div>
+        </form>
         {loading && !busy && <Carregamento mensagem="Carregando usinas..." />}
         {!loading && !erro && !usinas.length && (
           <p className="estado-vazio">
-            {busca || status ? 'Nenhuma usina encontrada com estes filtros.' : 'Nenhuma usina cadastrada.'}
+            {busca || status || filtroCliente
+              ? 'Nenhuma usina encontrada com estes filtros.'
+              : 'Nenhuma usina cadastrada.'}
           </p>
         )}
-        <ul className="catalogo-lista">
-          {usinas.map((plant) => (
-            <li key={plant.id}>
-              <div>
-                <strong>
-                  <Link to={`/usinas/${plant.id}`}>{plant.name}</Link>
-                </strong>
-                {plant.integration?.provider === 'DEMO' && (
-                  <p className="aviso-simulacao">Leituras simuladas · DEMO</p>
-                )}
-                <p>
-                  {plant.origin === 'MANUAL' ? 'Cadastro manual' : 'Importada'} •{' '}
-                  {monitoramento[plant.monitoring]} • {plant.capacityKwp ?? '—'} kWp
-                </p>
-                <small>
-                  Cliente: {plant.client?.name ?? 'Não vinculado'} • {plant.city ?? 'Cidade não informada'}{' '}
-                  {plant.state ?? ''}
-                </small>
-              </div>
-              {staff && (
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    setErro('');
-                    setAviso('');
-                    editar(plant);
-                  }}
-                >
-                  Editar
-                </button>
-              )}
-              {admin && (
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    if (!iniciar('Carregando vínculos...')) return;
-                    void api<VinculoHistorico[]>(`/plants/${plant.id}/external-links`)
-                      .then((itens) => setHistorico({ plant, itens }))
-                      .catch((e: unknown) =>
-                        setErro(e instanceof Error ? e.message : 'Falha ao consultar vínculos'),
-                      )
-                      .finally(() => finalizar());
-                  }}
-                >
-                  Ver vínculos
-                </button>
-              )}
-              {admin && plant.integrationId && (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    pedir({
-                      titulo: 'Desvincular usina?',
-                      mensagem: (
-                        <p>
-                          Desvincular <strong>{plant.name}</strong>? Cadastro e histórico serão preservados; a
-                          coleta será interrompida.
-                        </p>
-                      ),
-                      rotulo: 'Confirmar desvinculação',
-                      acao: () =>
-                        void executar(
-                          () =>
-                            api(`/plants/${plant.id}/external-link/detach`, {
-                              metodo: 'POST',
-                              corpo: {
-                                revision: plant.revision,
-                                reason: 'Desvinculação confirmada no painel',
-                              },
-                            }),
-                          'Usina desvinculada; identidade externa reservada.',
-                        ),
-                    })
-                  }
-                >
-                  Desvincular
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+        {usinas.length > 0 && (
+          <div className="tabela-rolagem tabela-usinas" aria-busy={loading}>
+            <table>
+              <caption className="so-leitor">Lista de usinas cadastradas</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Usina</th>
+                  {staff && <th scope="col">Cliente</th>}
+                  <th scope="col">Cidade / UF</th>
+                  <th scope="col" className="num">
+                    Potência
+                  </th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="num">
+                    Geração hoje
+                  </th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {usinas.map((plant) => {
+                  const st = statusDaUsina(plant.status);
+                  const lugar = [plant.city, plant.state].filter(Boolean).join(' / ');
+                  return (
+                    <tr key={plant.id}>
+                      <td data-rotulo="Usina" className="usina-nome">
+                        <Link to={`/usinas/${plant.id}`} title={plant.name}>
+                          {plant.name}
+                        </Link>
+                        {plant.integration?.provider === 'DEMO' && (
+                          <span className="selo-demo">Leituras simuladas · DEMO</span>
+                        )}
+                        <small>
+                          {plant.origin === 'MANUAL' ? 'Cadastro manual' : 'Importada'} ·{' '}
+                          {monitoramento[plant.monitoring]}
+                        </small>
+                      </td>
+                      {staff && (
+                        <td data-rotulo="Cliente" title={plant.client?.name}>
+                          {plant.client?.name ?? 'Não vinculado'}
+                        </td>
+                      )}
+                      <td data-rotulo="Cidade / UF">{lugar || 'Não informada'}</td>
+                      <td data-rotulo="Potência" className="num">
+                        {plant.capacityKwp == null ? '—' : fmt.capacidade(plant.capacityKwp)}
+                      </td>
+                      <td data-rotulo="Status">
+                        <span className={`selo-status ${st.classe}`}>{st.rotulo}</span>
+                      </td>
+                      <td data-rotulo="Geração hoje" className="num">
+                        {plant.todayEnergyKwh == null ? '—' : fmt.energia(plant.todayEnergyKwh)}
+                      </td>
+                      <td data-rotulo="Ações" className="acoes-linha">
+                        <Link className="link-acao" to={`/usinas/${plant.id}`}>
+                          Detalhes
+                          <span className="so-leitor"> de {plant.name}</span>
+                        </Link>
+                        {staff && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setErro('');
+                              setAviso('');
+                              editar(plant);
+                            }}
+                          >
+                            Editar
+                          </button>
+                        )}
+                        {admin && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              if (!iniciar('Carregando vínculos...')) return;
+                              void api<VinculoHistorico[]>(`/plants/${plant.id}/external-links`)
+                                .then((itens) => setHistorico({ plant, itens }))
+                                .catch((e: unknown) =>
+                                  setErro(e instanceof Error ? e.message : 'Falha ao consultar vínculos'),
+                                )
+                                .finally(() => finalizar());
+                            }}
+                          >
+                            Ver vínculos
+                          </button>
+                        )}
+                        {admin && plant.integrationId && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              pedir({
+                                titulo: 'Desvincular usina?',
+                                mensagem: (
+                                  <p>
+                                    Desvincular <strong>{plant.name}</strong>? Cadastro e histórico serão
+                                    preservados; a coleta será interrompida.
+                                  </p>
+                                ),
+                                rotulo: 'Confirmar desvinculação',
+                                acao: () =>
+                                  void executar(
+                                    () =>
+                                      api(`/plants/${plant.id}/external-link/detach`, {
+                                        metodo: 'POST',
+                                        corpo: {
+                                          revision: plant.revision,
+                                          reason: 'Desvinculação confirmada no painel',
+                                        },
+                                      }),
+                                    'Usina desvinculada; identidade externa reservada.',
+                                  ),
+                              })
+                            }
+                          >
+                            Desvincular
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         <Paginacao pagina={pagina} total={total} mudar={setPagina} />
       </section>
       {historico && (

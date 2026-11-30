@@ -31,6 +31,10 @@ export const BRAZILIAN_STATES = [
   'SE',
   'TO',
 ] as const;
+// Tipos de instalação oferecidos em NOVOS cadastros. O enum do banco continua com todos os valores:
+// os descontinuados seguem válidos nos registros antigos, que não são alterados.
+export const TIPOS_DE_INSTALACAO_ATUAIS = ['ROOFTOP', 'GROUND'] as const;
+export const TIPOS_DE_INSTALACAO_DESCONTINUADOS = ['HYBRID', 'CARPORT', 'FLOATING', 'OTHER'] as const;
 export const brazilianStateSchema = z.string().trim().toUpperCase().pipe(z.enum(BRAZILIAN_STATES));
 const dateOnly = z
   .string()

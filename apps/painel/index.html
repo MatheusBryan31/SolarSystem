@@ -5,6 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#081f41" />
     <title>SolarSystem</title>
+    <!-- Aplica o tema salvo ANTES da primeira pintura, para a tela não piscar no tema errado. -->
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem('solarsystem.tema');
+          var escuro =
+            p === 'escuro' ||
+            ((p !== 'claro') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (escuro) document.documentElement.setAttribute('data-tema', 'escuro');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

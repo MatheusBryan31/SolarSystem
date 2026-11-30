@@ -196,6 +196,10 @@ suite('Cadastro de usinas: campos obrigatórios e CEP via HTTP e PostgreSQL', ()
         ['potência negativa', { capacityKwp: -5 }, 'capacityKwp'],
         ['sem tipo de instalação', { installationType: undefined }, 'installationType'],
         ['tipo inválido', { installationType: 'TELHADO' }, 'installationType'],
+        ['tipo descontinuado: híbrida', { installationType: 'HYBRID' }, 'installationType'],
+        ['tipo descontinuado: carport', { installationType: 'CARPORT' }, 'installationType'],
+        ['tipo descontinuado: flutuante', { installationType: 'FLOATING' }, 'installationType'],
+        ['tipo descontinuado: outro', { installationType: 'OTHER' }, 'installationType'],
         ['CEP vazio', { postalCode: '' }, 'postalCode'],
         ['CEP ausente', { postalCode: undefined }, 'postalCode'],
         ['CEP com menos de 8 dígitos', { postalCode: '3990-00' }, 'postalCode'],
@@ -366,6 +370,33 @@ suite('Cadastro de usinas: campos obrigatórios e CEP via HTTP e PostgreSQL', ()
       await editar(usina.id, { revision: usina.revision, city: 'ALMENARA' }).expect(200);
     });
 
+    it('usina antiga com tipo descontinuado: continua editável, preserva o tipo e não aceita escolhê-lo de novo', async () => {
+      const usina = await legado({ installationType: 'HYBRID' });
+      // Editar outros campos não mexe no tipo antigo.
+      await editar(usina.id, { revision: usina.revision, name: `${prefixo} híbrida renomeada` }).expect(200);
+      expect((await prisma.plant.findUniqueOrThrow({ where: { id: usina.id } })).installationType).toBe(
+        'HYBRID',
+      );
+      // Reenviar o mesmo valor antigo, sem mudança, é aceito (cliente que devolve o registro inteiro).
+      await editar(usina.id, { revision: usina.revision + 1, installationType: 'HYBRID' }).expect(200);
+      // Trocar por outro tipo descontinuado não é permitido.
+      const resposta = await editar(usina.id, {
+        revision: usina.revision + 2,
+        installationType: 'OTHER',
+      }).expect(400);
+      expect((resposta.body as Corpo).erros).toEqual([
+        { campo: 'installationType', mensagem: 'Tipo de instalação descontinuado. Escolha Telhado ou Solo.' },
+      ]);
+      // Numa usina de tipo atual, escolher um descontinuado também não.
+      const atual = await legado({ installationType: 'GROUND' });
+      await editar(atual.id, { revision: atual.revision, installationType: 'CARPORT' }).expect(400);
+      // Migrar para um tipo atual é permitido.
+      await editar(usina.id, { revision: usina.revision + 2, installationType: 'ROOFTOP' }).expect(200);
+      expect((await prisma.plant.findUniqueOrThrow({ where: { id: usina.id } })).installationType).toBe(
+        'ROOFTOP',
+      );
+    });
+
     it('CEP antigo que o serviço não reconhece não bloqueia a edição de outros dados', async () => {
       const usina = await legado({ postalCode: '12345678', city: 'Cidade antiga', state: 'MG' });
       await editar(usina.id, { revision: usina.revision, city: 'Outra cidade' }).expect(200);
@@ -381,6 +412,46 @@ suite('Cadastro de usinas: campos obrigatórios e CEP via HTTP e PostgreSQL', ()
         usina.revision,
       );
       await editar(usina.id, { revision: usina.revision, name: `${prefixo} outro nome` }).expect(200);
+    });
+  });
+
+  describe('GET /plants — filtro por cliente', () => {
+    it('ADMIN filtra por cliente; CLIENT continua restrito ao próprio cadastro; id inválido é recusado', async () => {
+      const outro = await prisma.client.create({ data: { name: `${prefixo} Outro cliente` } });
+      const minha = await prisma.plant.create({
+        data: { name: `${prefixo} filtro A`, origin: 'MANUAL', clientId: cliente.id },
+      });
+      const alheia = await prisma.plant.create({
+        data: { name: `${prefixo} filtro B`, origin: 'MANUAL', clientId: outro.id },
+      });
+      const nomes = (corpo: unknown) => (corpo as { itens: { id: string }[] }).itens.map((i) => i.id);
+      const listar = (consulta: string, cookie = admin) =>
+        request(app.getHttpServer()).get(`/api/plants?${consulta}`).set('Cookie', cookie);
+
+      const doOutro = await listar(`clientId=${outro.id}&busca=${encodeURIComponent(prefixo)}`).expect(200);
+      expect(nomes(doOutro.body)).toEqual([alheia.id]);
+      const semFiltro = await listar(`busca=${encodeURIComponent(prefixo)}`).expect(200);
+      expect(nomes(semFiltro.body)).toEqual(expect.arrayContaining([minha.id, alheia.id]));
+
+      // CLIENT: o filtro nunca amplia o escopo (pedir o cliente alheio não devolve nada dele).
+      const usuario = await prisma.user.create({
+        data: {
+          name: 'Cliente de teste',
+          email: `${randomUUID()}@example.test`,
+          passwordHash: 'fixture',
+          role: Role.CLIENT,
+          clientId: cliente.id,
+        },
+      });
+      const cookieCliente = `${NOME_DO_COOKIE}=${jwt.sign({ sub: usuario.id, role: Role.CLIENT, sv: 0 })}`;
+      const comoCliente = await listar(
+        `clientId=${outro.id}&busca=${encodeURIComponent(prefixo)}`,
+        cookieCliente,
+      ).expect(200);
+      expect(nomes(comoCliente.body)).toContain(minha.id);
+      expect(nomes(comoCliente.body)).not.toContain(alheia.id);
+
+      await listar('clientId=nao-e-uuid').expect(400);
     });
   });
 

@@ -289,7 +289,9 @@ export function Inicio() {
             <article className="cartao largo">
               <header className="cartao-topo">
                 <h2>Alertas que precisam de atenção</h2>
-                <Link to="/alarmes">Ver todos ({alertas.length})</Link>
+                <Link className="link-acao" to="/alarmes">
+                  Ver todos ({alertas.length}) <Icone nome="seta" tamanho={16} />
+                </Link>
               </header>
               {alertas.length === 0 ? (
                 <p className="tudo-certo">
@@ -303,8 +305,8 @@ export function Inicio() {
                         <Icone nome="alerta" tamanho={18} />
                       </span>
                       <div>
-                        <strong>{a.plant?.name ?? 'Integração'}</strong>
-                        <span>{a.message}</span>
+                        <strong title={a.plant?.name ?? 'Integração'}>{a.plant?.name ?? 'Integração'}</strong>
+                        <span title={a.message}>{a.message}</span>
                       </div>
                       <span className="alerta-quando">
                         <Icone nome="relogio" tamanho={14} /> {f.haQuantoTempo(a.openedAt)}

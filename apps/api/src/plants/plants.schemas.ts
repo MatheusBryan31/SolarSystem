@@ -2,11 +2,13 @@ import { HealthStatus, InstallationType } from '@prisma/client';
 import { z } from 'zod';
 import { normalizarCep } from '../cep/cep.service';
 import { metadataSchema } from './plant-domain';
-import { BRAZILIAN_STATES, plantDetailsSchema } from './plant-details';
+import { BRAZILIAN_STATES, TIPOS_DE_INSTALACAO_ATUAIS, plantDetailsSchema } from './plant-details';
 
 export const listarUsinasSchema = z.object({
   busca: z.string().trim().optional(),
   status: z.enum(HealthStatus, 'Status inválido').optional(),
+  // Filtro por cliente: só tem efeito para ADMIN/OPERATOR (CLIENT já é restrito ao próprio cadastro).
+  clientId: z.string().uuid('Cliente inválido').optional(),
   pagina: z.coerce.number().int().min(1).default(1),
   porPagina: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -35,7 +37,16 @@ const potencia = z
   .number({ error: 'Informe a potência instalada (kWp)' })
   .finite('Informe uma potência instalada válida')
   .positive('A potência instalada deve ser maior que zero');
-const tipo = z.enum(InstallationType, { error: 'Selecione o tipo de instalação' });
+// Novos cadastros: só os tipos atuais (Telhado e Solo). Requisições diretas com tipos descontinuados são recusadas.
+const tipo = z.enum(TIPOS_DE_INSTALACAO_ATUAIS, {
+  error: (problema) =>
+    problema.input === undefined
+      ? 'Selecione o tipo de instalação'
+      : 'Tipo de instalação inválido. Escolha Telhado ou Solo.',
+});
+// Edição: aceita qualquer valor do enum no esquema; o serviço só deixa passar um tipo descontinuado
+// se for exatamente o que a usina já tem (registro antigo reenviado sem alteração).
+const tipoNaEdicao = z.enum(InstallationType, { error: 'Selecione o tipo de instalação' });
 // O CEP sai normalizado (8 dígitos). A existência é conferida na consulta externa, no serviço.
 const cep = z.string({ error: 'Informe o CEP' }).transform((valor, contexto) => {
   const digitos = normalizarCep(valor);
@@ -107,7 +118,7 @@ export const editarUsinaSchema = metadataSchema
     // Os campos obrigatórios podem ser alterados, mas não removidos nem esvaziados.
     name: nome.optional(),
     capacityKwp: potencia.optional(),
-    installationType: tipo.optional(),
+    installationType: tipoNaEdicao.optional(),
     postalCode: cep.optional(),
     street: logradouro.optional(),
     city: cidade.optional(),
